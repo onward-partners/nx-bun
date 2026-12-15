@@ -4,6 +4,8 @@ All notable changes to `@onward-partners/nx-bun` are documented here.
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-15
+
 ### Fixed
 
 - `build` executor: `exclude: "esm-only"` no longer bundles packages just because
