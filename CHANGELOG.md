@@ -4,6 +4,29 @@ All notable changes to `@onward-partners/nx-bun` are documented here.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-15
+
+### Added
+
+- `build` executor: `bundles` builds several bundles in one run, each
+  inheriting the target-level options it does not set.
+- `build` executor: `naming`, `banner`, `rename` (rename entry-point outputs
+  by glob or regex) and `rewriteDirname` (point `__dirname` / `__filename` at
+  the emitted file).
+- `build` executor: `external: { fromPackageJson, exclude }` keeps the
+  dependencies of a package.json external and can bundle ESM-only packages
+  (`exclude: "esm-only"`); `externalPatterns` adds verbatim specifiers such as
+  `foo/*`.
+- Plugin functions receive `{ workspaceRoot, projectRoot, projectName, bundle }`;
+  the same paths are set as `NX_BUN_WORKSPACE_ROOT` and `NX_BUN_PROJECT_ROOT`.
+
+### Changed
+
+- `plugins` can be combined with `args`: raw flags are translated to
+  `Bun.build()` settings, and unsupported flags are an error.
+- `entryPoints` is no longer required by the schema when every bundle sets its
+  own. `run` and `prune-lockfile` use the first bundle to find the output.
+
 ## [0.1.1] - 2026-12-15
 
 ### Changed
