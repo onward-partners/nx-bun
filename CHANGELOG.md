@@ -4,6 +4,8 @@ All notable changes to `@onward-partners/nx-bun` are documented here.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-15
+
 ### Added
 
 - `lint` executor: lints a project with `bun lint`. Options: `files`, `fix`,
