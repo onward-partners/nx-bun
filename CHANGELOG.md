@@ -18,6 +18,8 @@ All notable changes to `@onward-partners/nx-bun` are documented here.
   `format-check` and `prune-lockfile` (was `bun-test`, `bun-build`, …,
   `bun-fmt`, `bun-fmt-check`). Set the matching `*TargetName` plugin option to
   keep the old names.
+- **Breaking:** the plugin options `fmtTargetName` and `fmtCheckTargetName` are
+  now `formatTargetName` and `formatCheckTargetName`.
 
 ## [0.0.5] - 2026-11-20
 

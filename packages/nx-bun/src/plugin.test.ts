@@ -132,15 +132,15 @@ describe('createNodesV2', () => {
     write('apps/a/package.json', JSON.stringify({ name: 'a', private: true }));
     write('apps/a/src/main.ts');
     const { 'apps/a': p } = await infer(['apps/a/bunfig.toml'], {
-      buildTargetName: 'build',
-      serveTargetName: 'serve',
-      startTargetName: 'start',
-      fmtTargetName: 'format',
+      buildTargetName: 'compile',
+      serveTargetName: 'dev',
+      startTargetName: 'run-built',
+      formatTargetName: 'fix-style',
     });
     expect(Object.keys(p.targets)).toEqual(
-      expect.arrayContaining(['build', 'serve', 'start', 'format']),
+      expect.arrayContaining(['compile', 'dev', 'run-built', 'fix-style']),
     );
-    expect(p.targets['start'].options.buildTarget).toBe('a:build');
+    expect(p.targets['run-built'].options.buildTarget).toBe('a:compile');
   });
 
   describe('cache configuration', () => {
@@ -219,7 +219,10 @@ describe('createNodesV2', () => {
     }
 
     test('a target name of false skips that target', async () => {
-      const p = await app({ fmtTargetName: false, fmtCheckTargetName: false });
+      const p = await app({
+        formatTargetName: false,
+        formatCheckTargetName: false,
+      });
       expect(Object.keys(p.targets)).not.toContain('format');
       expect(Object.keys(p.targets)).not.toContain('format-check');
       expect(p.targets['build']).toBeDefined();

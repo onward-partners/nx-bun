@@ -11,8 +11,8 @@ export type TargetName = string | false;
 
 export interface BunPluginOptions {
   testTargetName?: TargetName;
-  fmtTargetName?: TargetName;
-  fmtCheckTargetName?: TargetName;
+  formatTargetName?: TargetName;
+  formatCheckTargetName?: TargetName;
   checkTargetName?: TargetName;
   lintTargetName?: TargetName;
   buildTargetName?: TargetName;
@@ -65,8 +65,8 @@ export const createNodesV2: CreateNodesV2<BunPluginOptions> = [
           configured === undefined ? fallback : configured;
         const names = {
           test: name(options?.testTargetName, 'test'),
-          fmt: name(options?.fmtTargetName, 'format'),
-          fmtCheck: name(options?.fmtCheckTargetName, 'format-check'),
+          fmt: name(options?.formatTargetName, 'format'),
+          fmtCheck: name(options?.formatCheckTargetName, 'format-check'),
           check: name(options?.checkTargetName, 'check'),
           lint: name(options?.lintTargetName, 'lint'),
           build: name(options?.buildTargetName, 'build'),
