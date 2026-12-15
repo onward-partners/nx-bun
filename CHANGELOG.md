@@ -4,6 +4,17 @@ All notable changes to `@onward-partners/nx-bun` are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- `build` executor: `exclude: "esm-only"` no longer bundles packages just because
+  their `package.json` has `type: module`. A package counts as ESM-only only
+  when `require()` cannot resolve its main entry (the `exports` offer it to
+  `import` only), as `require.resolve` would report.
+- `build` executor: `rewriteDirname` for `format: cjs` now also deletes the
+  `var __dirname = "<source path>"` / `var __filename = ...` declarations Bun bakes
+  into every module when `define` did not remove them, so the bundle's own
+  `__dirname` / `__filename` apply.
+
 ## [0.1.2] - 2026-12-15
 
 ### Added

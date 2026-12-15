@@ -5,6 +5,7 @@ import {
   isEsmOnlyManifest,
   parseBuildArgs,
   resolveBundles,
+  rewriteBakedPaths,
 } from './bundle';
 
 describe('resolveBundles', () => {
@@ -81,14 +82,59 @@ describe('compileRename', () => {
 
 describe('isEsmOnlyManifest', () => {
   test.each([
-    [{ type: 'module', exports: './i.js' }, true],
-    [{ type: 'module', exports: { '.': { import: './i.js', default: './i.js' } } }, true],
-    [{ exports: { '.': { import: './i.mjs' } } }, true],
+    // main entry offered to import only: require() cannot resolve it
+    [{ type: 'module', exports: { '.': { import: './i.js' } } }, true],
+    [{ exports: { '.': { import: './i.mjs', types: './i.d.ts' } } }, true],
+    [{ exports: { import: './i.mjs' } }, true],
+    // a default (or require/node) condition resolves, whatever "type" says
+    [{ type: 'module', exports: './i.js' }, false],
+    [{ type: 'module', exports: { '.': { types: './i.d.ts', default: './i.mjs' } } }, false],
     [{ type: 'module', exports: { '.': { import: './i.js', require: './i.cjs' } } }, false],
-    [{ type: 'module', main: './i.cjs' }, false],
+    [{ exports: { '.': { node: './n.js', import: './i.mjs' } } }, false],
+    // nothing to judge: no exports, or subpath exports only
+    [{ type: 'module', main: 'index.js' }, false],
     [{ main: 'index.js' }, false],
-    [{ type: 'module', main: 'index.js' }, true],
+    [{ exports: { './sub': { import: './s.mjs' } } }, false],
   ])('%j -> %p', (pkg, expected) => {
     expect(isEsmOnlyManifest(pkg as any)).toBe(expected);
+  });
+});
+
+describe('rewriteBakedPaths', () => {
+  const BAKED =
+    'var __dirname = "/repo/tmp/src/app", __filename = "/repo/tmp/src/app/app.module.js";';
+
+  test('cjs: deletes the baked declarations so the bundle globals apply', () => {
+    const code = `var x = 1;\n${BAKED}\nuse(__dirname, __filename);`;
+    expect(rewriteBakedPaths(code, 'cjs')).toBe(
+      'var x = 1;\n\nuse(__dirname, __filename);',
+    );
+  });
+
+  test('cjs: handles single, quoted-with-escapes and mixed declarations', () => {
+    expect(
+      rewriteBakedPaths('var __filename = "C:\\\\src\\\\a.js";\nuse();', 'cjs'),
+    ).toBe('\nuse();');
+    expect(
+      rewriteBakedPaths("var a = 1, __filename = '/x/a.js', b = 2;", 'cjs'),
+    ).toBe('var a = 1, b = 2;');
+    expect(rewriteBakedPaths('var __dirname = "/x", b = 2;', 'cjs')).toBe(
+      'var b = 2;',
+    );
+  });
+
+  test('esm: points baked paths at the banner identifiers, only if the banner is there', () => {
+    const banner = 'const __nxBunFilename = f(import.meta.url);\n';
+    expect(rewriteBakedPaths(banner + BAKED, 'esm')).toBe(
+      banner +
+        'var __dirname = __nxBunDirname, __filename = __nxBunFilename;',
+    );
+    expect(rewriteBakedPaths(BAKED, 'esm')).toBe(BAKED);
+  });
+
+  test('leaves other code alone', () => {
+    const code = 'var a = "x"; use(__dirname);';
+    expect(rewriteBakedPaths(code, 'cjs')).toBe(code);
+    expect(rewriteBakedPaths(code)).toBe(code);
   });
 });

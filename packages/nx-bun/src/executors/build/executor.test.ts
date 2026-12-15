@@ -157,21 +157,54 @@ describe('build executor', () => {
     expect(file).toBe(join(real, 'main.js'));
   });
 
+  test('rewriteDirname also works for cjs bundles with CJS dependencies', async () => {
+    write('node_modules/dep/package.json', '{"name":"dep","main":"index.js"}');
+    write('node_modules/dep/index.js', 'module.exports = __dirname;');
+    write(
+      'src/main.ts',
+      'import dep from "dep";\nconsole.log(__dirname + "|" + __filename + "|" + dep);\n',
+    );
+    const result = await buildExecutor(
+      {
+        entryPoints: ['src/main.ts'],
+        outputPath: 'dist',
+        target: 'node',
+        format: 'cjs',
+        rewriteDirname: true,
+      },
+      ctx(),
+    );
+    expect(result.success).toBe(true);
+    const run = Bun.spawnSync(['bun', join(ws, 'dist/main.js')]);
+    const real = realpathSync.native(join(ws, 'dist'));
+    expect(run.stdout.toString().trim().split('|')).toEqual([
+      real,
+      join(real, 'main.js'),
+      real,
+    ]);
+  });
+
   test('external.fromPackageJson keeps dependencies external and bundles ESM-only ones', async () => {
     write(
       'package.json',
-      JSON.stringify({ dependencies: { cjs: '1', esm: '1' } }),
+      JSON.stringify({ dependencies: { cjs: '1', esm: '1', typed: '1' } }),
     );
     write('node_modules/cjs/package.json', '{"name":"cjs","main":"index.js"}');
     write('node_modules/cjs/index.js', 'module.exports = "CJS";');
     write(
       'node_modules/esm/package.json',
-      '{"name":"esm","type":"module","exports":"./index.js"}',
+      '{"name":"esm","type":"module","exports":{".":{"import":"./index.js"}}}',
     );
     write('node_modules/esm/index.js', 'export default "ESM_BUNDLED";');
+    // type: module with a default condition still resolves for require().
+    write(
+      'node_modules/typed/package.json',
+      '{"name":"typed","type":"module","exports":{".":{"default":"./index.js"}}}',
+    );
+    write('node_modules/typed/index.js', 'export default "TYPED_BUNDLED";');
     write(
       'src/main.ts',
-      'import a from "cjs";\nimport b from "esm";\nconsole.log(a, b);\n',
+      'import a from "cjs";\nimport b from "esm";\nimport c from "typed";\nconsole.log(a, b, c);\n',
     );
     const result = await buildExecutor(
       {
@@ -186,6 +219,8 @@ describe('build executor', () => {
     const out = readFileSync(join(ws, 'dist/main.js'), 'utf8');
     expect(out).toContain('from "cjs"');
     expect(out).toContain('ESM_BUNDLED');
+    expect(out).toContain('from "typed"');
+    expect(out).not.toContain('TYPED_BUNDLED');
   });
 
   test('clean empties the output folder first', async () => {

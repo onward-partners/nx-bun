@@ -17,6 +17,7 @@ import {
   type BunBuildApiConfig,
 } from '../../utils/bun-build-api';
 import {
+  type BuildFormat,
   type BuildOutput,
   type BundleOptions,
   type BundleSetOptions,
@@ -27,6 +28,7 @@ import {
   outputTarget,
   parseBuildArgs,
   resolveBundles,
+  rewriteBakedOutputs,
   resolveExternals,
   toApiConfig,
 } from '../../utils/bundle';
@@ -174,6 +176,7 @@ async function buildWithApi(
   const externals = new Set<string>();
   const outDirs: string[] = [];
   const renames: (Record<string, string> | undefined)[] = [];
+  const rewrites: (BuildFormat | undefined)[] = [];
   const builds = bundles.map(original => {
     const bundle = applyArgs(original, parsed);
     const list = resolveExternals(bundle, context.root);
@@ -181,6 +184,7 @@ async function buildWithApi(
     const { config, outDir } = toApiConfig(bundle, parsed, list, cwd);
     outDirs.push(outDir);
     renames.push(bundle.rename);
+    rewrites.push(bundle.rewriteDirname ? (bundle.format ?? "esm") : undefined);
     return config;
   });
 
@@ -217,6 +221,8 @@ async function buildWithApi(
     if (!success) return undefined;
     const results: BuildOutput[][] = JSON.parse(readFileSync(resultFile, 'utf8'));
     results.forEach((outputs, i) => {
+      const format = rewrites[i];
+      if (format) rewriteBakedOutputs(outputs, format);
       const rename = renames[i];
       if (!rename || !Object.keys(rename).length) return;
       for (const line of applyRename(outputs, outDirs[i], rename)) {

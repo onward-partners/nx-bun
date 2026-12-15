@@ -312,31 +312,54 @@ const globToRegExp = (glob: string) =>
       '$',
   );
 
-/** Whether a package.json describes a package that cannot be `require()`d. */
-export function isEsmOnlyManifest(pkg: Record<string, any>): boolean {
-  if (pkg.exports !== undefined) {
-    const conditions = new Set<string>();
-    const targets: string[] = [];
-    const walk = (node: unknown): void => {
-      if (typeof node === 'string') targets.push(node);
-      else if (Array.isArray(node)) node.forEach(walk);
-      else if (node && typeof node === 'object') {
-        for (const [key, value] of Object.entries(node)) {
-          if (!key.startsWith('.')) conditions.add(key);
-          walk(value);
-        }
-      }
-    };
-    walk(pkg.exports);
-    if (conditions.has('require') || targets.some(t => t.endsWith('.cjs'))) {
-      return false;
+/** Conditions Node uses when a package is loaded with `require()`. */
+const REQUIRE_CONDITIONS = new Set([
+  'node',
+  'require',
+  'module-sync',
+  'node-addons',
+  'default',
+]);
+
+/** Node's package-exports target resolution; undefined when no condition matches. */
+function resolveExportTarget(node: unknown): string | undefined {
+  if (typeof node === 'string') return node;
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      const hit = resolveExportTarget(item);
+      if (hit !== undefined) return hit;
     }
-    return (
-      pkg.type === 'module' ||
-      (targets.length > 0 && targets.every(t => t.endsWith('.mjs')))
-    );
+    return undefined;
   }
-  return pkg.type === 'module' && !String(pkg.main ?? '').endsWith('.cjs');
+  if (node && typeof node === 'object') {
+    for (const [key, value] of Object.entries(node)) {
+      if (!REQUIRE_CONDITIONS.has(key)) continue;
+      const hit = resolveExportTarget(value);
+      if (hit !== undefined) return hit;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Whether `require('<pkg>')` cannot resolve the package's main entry, which is
+ * what `require.resolve` reports as ERR_PACKAGE_PATH_NOT_EXPORTED: its
+ * `exports` offer the main entry only to `import`. `type: module` alone says
+ * nothing (`@angular/core` has it but exports a `default` condition), and a
+ * package without a main entry in `exports` (subpaths only) cannot be judged.
+ */
+export function isEsmOnlyManifest(pkg: Record<string, any>): boolean {
+  const exports = pkg.exports;
+  if (exports === undefined || exports === null) return false;
+  const isMap =
+    typeof exports === 'object' &&
+    !Array.isArray(exports) &&
+    Object.keys(exports).some(k => k.startsWith('.'));
+  if (isMap) {
+    if (!('.' in exports)) return false;
+    return resolveExportTarget(exports['.']) === undefined;
+  }
+  return resolveExportTarget(exports) === undefined;
 }
 
 /** package.json of an installed package, looked up from each start directory upwards. */
@@ -488,6 +511,64 @@ export function toApiConfig(
     };
   }
   return { config, outDir };
+}
+
+const STRING_LITERAL = String.raw`(?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')`;
+const BAKED = String.raw`__(?:dirname|filename)\s*=\s*${STRING_LITERAL}`;
+const BAKED_DECLARATION = new RegExp(
+  String.raw`\bvar\s+${BAKED}(?:\s*,\s*${BAKED})*\s*;?`,
+  'g',
+);
+const BAKED_FIRST_OF_MANY = new RegExp(String.raw`\bvar\s+${BAKED}\s*,\s*`, 'g');
+const BAKED_LATER_OF_MANY = new RegExp(String.raw`\s*,\s*${BAKED}`, 'g');
+const BAKED_ASSIGNMENT = new RegExp(
+  String.raw`\b(__dirname|__filename)(\s*=\s*)${STRING_LITERAL}`,
+  'g',
+);
+
+/**
+ * Bun bakes the absolute *source* path into `var __dirname = "..."` /
+ * `var __filename = "..."`, once per module. `define` normally removes those
+ * declarations; where it does not (reported for compiled CJS modules), this
+ * fixes the emitted code itself:
+ *
+ * - CJS: the declarations are deleted. The bundle's own `__dirname` /
+ *   `__filename` (Node's and Bun's module wrapper provide them) are then the
+ *   ones every module sees. Reassigning would not work, a nested module
+ *   function would read its own hoisted, undefined `var`.
+ * - ESM has no such globals; the baked values are pointed at the identifiers
+ *   the banner defines, and only when the banner is there.
+ */
+export function rewriteBakedPaths(
+  code: string,
+  format: BuildFormat = 'esm',
+): string {
+  if (format === 'cjs') {
+    return code
+      .replace(BAKED_FIRST_OF_MANY, 'var ')
+      .replace(BAKED_DECLARATION, '')
+      .replace(BAKED_LATER_OF_MANY, '');
+  }
+  if (!code.includes('const __nxBunFilename')) return code;
+  return code.replace(
+    BAKED_ASSIGNMENT,
+    (_, name: string, eq: string) =>
+      `${name}${eq}${name === '__dirname' ? '__nxBunDirname' : '__nxBunFilename'}`,
+  );
+}
+
+/** Apply `rewriteBakedPaths` to the emitted JavaScript files of a build. */
+export function rewriteBakedOutputs(
+  outputs: BuildOutput[],
+  format: BuildFormat = 'esm',
+): void {
+  for (const { path, kind } of outputs) {
+    if (kind !== 'entry-point' && kind !== 'chunk') continue;
+    if (!/\.[cm]?js$/.test(path)) continue;
+    const code = readFileSync(path, 'utf8');
+    const next = rewriteBakedPaths(code, format);
+    if (next !== code) writeFileSync(path, next);
+  }
 }
 
 // ---------------------------------------------------------------------------
