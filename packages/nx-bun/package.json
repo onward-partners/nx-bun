@@ -29,10 +29,10 @@
   "executors": "./executors.json",
   "generators": "./generators.json",
   "dependencies": {
+    "@nx/devkit": "24.0.6",
     "tslib": "^2.6.0"
   },
   "peerDependencies": {
-    "@nx/devkit": ">=24.0.0 <25.0.0",
     "@nx/js": ">=24.0.0 <25.0.0",
     "typescript": ">=5.0.0"
   },
@@ -45,7 +45,6 @@
     }
   },
   "devDependencies": {
-    "@nx/devkit": "24.0.6",
     "@types/bun": "^1.4.0",
     "@types/node": "^26.0.0",
     "typescript": "6.0.3"
