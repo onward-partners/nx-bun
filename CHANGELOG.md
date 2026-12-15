@@ -8,8 +8,16 @@ All notable changes to `@onward-partners/nx-bun` are documented here.
 
 - `lint` executor: lints a project with `bun lint`. Options: `files`, `fix`,
   `staged`, `changed`, `rules`, `typeAware`, `quiet`, `maxWarnings`.
-- Inferred `bun-lint` target; rename or disable it with the `lintTargetName`
+- Inferred `lint` target; rename or disable it with the `lintTargetName`
   plugin option.
+
+### Changed
+
+- **Breaking:** inferred targets now use plain names instead of the `bun-`
+  prefix: `test`, `build`, `serve`, `start`, `check`, `lint`, `format`,
+  `format-check` and `prune-lockfile` (was `bun-test`, `bun-build`, …,
+  `bun-fmt`, `bun-fmt-check`). Set the matching `*TargetName` plugin option to
+  keep the old names.
 
 ## [0.0.5] - 2026-11-20
 

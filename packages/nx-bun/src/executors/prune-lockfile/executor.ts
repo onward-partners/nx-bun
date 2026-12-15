@@ -84,7 +84,7 @@ function resolveOutDir(
   context: ExecutorContext,
 ): string {
   if (options.outputPath) return abs(context.root, options.outputPath);
-  const buildTarget = options.buildTarget ?? `${context.projectName}:bun-build`;
+  const buildTarget = options.buildTarget ?? `${context.projectName}:build`;
   const build = readTargetOptions<BuildExecutorOptions>(
     parseTargetString(buildTarget, context),
     context,

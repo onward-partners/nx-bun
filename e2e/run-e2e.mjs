@@ -171,63 +171,63 @@ await step('inferred targets present', () => {
     ),
   );
   for (const t of [
-    'bun-test',
-    'bun-build',
-    'bun-serve',
-    'bun-start',
-    'bun-fmt',
-    'bun-fmt-check',
-    'bun-prune-lockfile',
+    'test',
+    'build',
+    'serve',
+    'start',
+    'format',
+    'format-check',
+    'prune-lockfile',
   ])
     assert(p.targets[t], `missing target ${t}`);
 });
-await step('bun-test (app and libs)', () => {
-  const out = ok(nx('run-many', '-t', 'bun-test'), 'bun-test');
+await step('test (app and libs)', () => {
+  const out = ok(nx('run-many', '-t', 'test'), 'test');
   assert(/3 pass|pass/.test(out), 'no passing tests reported');
 });
-await step('bun-fmt then bun-fmt-check', () => {
-  ok(nx('run-many', '-t', 'bun-fmt'), 'bun-fmt');
-  ok(nx('run-many', '-t', 'bun-fmt-check', '--skip-nx-cache'), 'bun-fmt-check');
+await step('format then format-check', () => {
+  ok(nx('run-many', '-t', 'format'), 'format');
+  ok(nx('run-many', '-t', 'format-check', '--skip-nx-cache'), 'format-check');
 });
-await step('bun-fmt-check fails on unformatted code', () => {
+await step('format-check fails on unformatted code', () => {
   writeFileSync(
     join(ws, 'apps/api/src/ugly.ts'),
     'export const   x  =   {a:1,b:2}',
   );
-  const r = nx('run', 'api:bun-fmt-check', '--skip-nx-cache');
+  const r = nx('run', 'api:format-check', '--skip-nx-cache');
   assert(r.code !== 0, 'expected failure for unformatted file');
-  ok(nx('run', 'api:bun-fmt'), 'format');
+  ok(nx('run', 'api:format'), 'format');
 });
-await step('bun-build app', () => {
-  ok(nx('run', 'api:bun-build'), 'build');
+await step('build app', () => {
+  ok(nx('run', 'api:build'), 'build');
   assert(
     existsSync(join(ws, 'dist/apps/api/main.js')),
     'dist/apps/api/main.js missing',
   );
 });
-await step('bun-start runs compiled output', () => {
-  const out = ok(nx('run', 'api:bun-start', '--args=Compiled'), 'start');
+await step('start runs compiled output', () => {
+  const out = ok(nx('run', 'api:start', '--args=Compiled'), 'start');
   assert(
     out.includes('Hello Compiled from api'),
     `unexpected output\n${out.slice(-600)}`,
   );
 });
-await step('bun-start with runtime=node', () => {
+await step('start with runtime=node', () => {
   const out = ok(
-    nx('run', 'api:bun-start', '--runtime=node', '--args=Node'),
+    nx('run', 'api:start', '--runtime=node', '--args=Node'),
     'start node',
   );
   assert(out.includes('Hello Node from api'), 'node runtime output missing');
 });
 await step('run source directly (main)', () => {
   const out = ok(
-    nx('run', 'api:bun-serve', '--watch=false', '--args=Src'),
+    nx('run', 'api:serve', '--watch=false', '--args=Src'),
     'run source',
   );
   assert(out.includes('Hello Src from api'), 'source run output missing');
 });
 await step('publishable lib build: js + d.ts + package.json', () => {
-  ok(nx('run', '@e2e/ui:bun-build'), 'build ui');
+  ok(nx('run', '@e2e/ui:build'), 'build ui');
   for (const f of ['index.js', 'index.d.ts', 'package.json'])
     assert(
       existsSync(join(ws, 'dist/libs/ui', f)),
@@ -244,18 +244,18 @@ await step('compile to standalone executable', () => {
     JSON.stringify({
       name: 'api',
       targets: {
-        'bun-build': {
+        build: {
           configurations: {
             exe: { compile: true, outfile: 'dist/apps/api/api' },
           },
         },
-        'bun-start': {
-          configurations: { exe: { buildTarget: 'api:bun-build:exe' } },
+        start: {
+          configurations: { exe: { buildTarget: 'api:build:exe' } },
         },
       },
     }),
   );
-  const out = ok(nx('run', 'api:bun-start:exe', '--args=Exe'), 'start exe');
+  const out = ok(nx('run', 'api:start:exe', '--args=Exe'), 'start exe');
   assert(out.includes('Hello Exe from api'), 'compiled exe output missing');
 });
 
@@ -267,7 +267,7 @@ await step('prune-lockfile pins deps and writes bun.lock', () => {
     `import { z } from 'zod';\nexport function hello(name = 'world'): string {\n  return \`Hello \${z.string().parse(name)} from api\`;\n}\n\nif (import.meta.main) {\n  console.log(hello(process.argv[2]));\n}\n`,
   );
   ok(nx('reset'), 'nx reset');
-  ok(nx('run', 'api:bun-prune-lockfile', '--skip-nx-cache'), 'prune-lockfile');
+  ok(nx('run', 'api:prune-lockfile', '--skip-nx-cache'), 'prune-lockfile');
   const lock = join(ws, 'dist/apps/api/bun.lock');
   assert(existsSync(lock), 'pruned bun.lock missing');
   const pkg = json('dist/apps/api/package.json');
@@ -297,7 +297,7 @@ const cacheStatus = (task, env2 = {}) => {
 };
 
 await step('cache: build hits, restores outputs, reacts to inputs', () => {
-  const t = 'api:bun-build';
+  const t = 'api:build';
   cacheStatus(t); // warm
   assert(cacheStatus(t) === 'hit', 'second build should be a cache hit');
   rmSync(join(ws, 'dist/apps/api/main.js'), { force: true });
@@ -321,7 +321,7 @@ await step('cache: build hits, restores outputs, reacts to inputs', () => {
 await step(
   'cache: prune-lockfile hits and follows a dependency version change',
   () => {
-    const t = 'api:bun-prune-lockfile';
+    const t = 'api:prune-lockfile';
     const pruned = () => json('dist/apps/api/package.json').dependencies.zod;
     cacheStatus(t);
     assert(
@@ -347,7 +347,7 @@ await step(
 await step('watch mode restarts on change', async () => {
   const child = spawn(
     'bunx',
-    ['nx', 'run', 'api:bun-serve', '--output-style=stream'],
+    ['nx', 'run', 'api:serve', '--output-style=stream'],
     {
       cwd: ws,
       env,

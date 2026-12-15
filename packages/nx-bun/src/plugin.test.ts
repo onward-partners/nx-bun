@@ -44,23 +44,23 @@ describe('createNodesV2', () => {
     const { 'apps/a': p } = await infer(['apps/a/bunfig.toml']);
     expect(Object.keys(p.targets).sort()).toEqual(
       [
-        'bun-build',
-        'bun-fmt',
-        'bun-fmt-check',
-        'bun-lint',
-        'bun-prune-lockfile',
-        'bun-serve',
-        'bun-start',
-        'bun-test',
+        'build',
+        'format',
+        'format-check',
+        'lint',
+        'prune-lockfile',
+        'serve',
+        'start',
+        'test',
       ].sort(),
     );
-    expect(p.targets['bun-build'].options).toMatchObject({
+    expect(p.targets['build'].options).toMatchObject({
       entryPoints: ['apps/a/src/main.ts'],
       outputPath: 'dist/apps/a',
       target: 'bun',
     });
-    expect(p.targets['bun-serve']).toMatchObject({ continuous: true });
-    expect(p.targets['bun-start'].options.buildTarget).toBe('a:bun-build');
+    expect(p.targets['serve']).toMatchObject({ continuous: true });
+    expect(p.targets['start'].options.buildTarget).toBe('a:build');
     expect(p.targets['nx-release-publish']).toBeUndefined();
   });
 
@@ -69,29 +69,29 @@ describe('createNodesV2', () => {
     write('libs/x/project.json', JSON.stringify({ name: 'x' }));
     const { 'libs/x': p } = await infer(['libs/x/bunfig.toml']);
     expect(Object.keys(p.targets).sort()).toEqual([
-      'bun-fmt',
-      'bun-fmt-check',
-      'bun-lint',
+      'format',
+      'format-check',
+      'lint',
     ]);
-    expect(p.targets['bun-lint']).toMatchObject({
+    expect(p.targets['lint']).toMatchObject({
       executor: '@onward-partners/nx-bun:lint',
       cache: true,
     });
     const off = await infer(['libs/x/bunfig.toml'], { lintTargetName: false });
-    expect(off['libs/x'].targets['bun-lint']).toBeUndefined();
+    expect(off['libs/x'].targets['lint']).toBeUndefined();
   });
 
-  test('tsconfig.json adds a cached bun-check target', async () => {
+  test('tsconfig.json adds a cached check target', async () => {
     write('libs/t/bunfig.toml');
     write('libs/t/package.json', JSON.stringify({ name: 't' }));
     write('libs/t/tsconfig.json', '{}');
     const { 'libs/t': p } = await infer(['libs/t/bunfig.toml']);
-    expect(p.targets['bun-check']).toMatchObject({
+    expect(p.targets['check']).toMatchObject({
       executor: '@onward-partners/nx-bun:check',
       cache: true,
     });
     const off = await infer(['libs/t/bunfig.toml'], { checkTargetName: false });
-    expect(off['libs/t'].targets['bun-check']).toBeUndefined();
+    expect(off['libs/t'].targets['check']).toBeUndefined();
   });
 
   test('publishable library builds a package and gets a release target', async () => {
@@ -103,20 +103,18 @@ describe('createNodesV2', () => {
     write('libs/pub/tsconfig.json', '{}');
     write('libs/pub/src/index.ts');
     const { 'libs/pub': p } = await infer(['libs/pub/bunfig.toml']);
-    expect(p.targets['bun-build'].options).toMatchObject({
+    expect(p.targets['build'].options).toMatchObject({
       target: 'node',
       packages: 'external',
       generatePackageJson: true,
       dts: true,
     });
-    expect(p.targets['bun-prune-lockfile']).toBeUndefined();
+    expect(p.targets['prune-lockfile']).toBeUndefined();
     expect(p.targets['nx-release-publish']).toMatchObject({
       executor: '@onward-partners/nx-bun:release-publish',
       options: { packageRoot: 'dist/libs/pub' },
     });
-    expect(p.targets['bun-start'].options.buildTarget).toBe(
-      '@acme/pub:bun-build',
-    );
+    expect(p.targets['start'].options.buildTarget).toBe('@acme/pub:build');
   });
 
   test('releasePublish: false disables the release target', async () => {
@@ -162,30 +160,30 @@ describe('createNodesV2', () => {
 
     test('build and test hash the Bun version and NODE_ENV', async () => {
       const p = await privateApp();
-      for (const t of ['bun-build', 'bun-test']) {
+      for (const t of ['build', 'test']) {
         expect(p.targets[t].cache).toBe(true);
         expect(p.targets[t].inputs).toEqual(
           expect.arrayContaining([runtime, nodeEnv]),
         );
       }
-      expect(p.targets['bun-fmt-check'].inputs).toContainEqual(runtime);
+      expect(p.targets['format-check'].inputs).toContainEqual(runtime);
     });
 
     test('build has no dependsOn on a target that does not exist', async () => {
       const p = await privateApp();
-      expect(p.targets['bun-build'].dependsOn).toBeUndefined();
+      expect(p.targets['build'].dependsOn).toBeUndefined();
     });
 
     test('prune-lockfile does not hash the whole workspace lockfile', async () => {
       const p = await privateApp();
-      const inputs = JSON.stringify(p.targets['bun-prune-lockfile'].inputs);
+      const inputs = JSON.stringify(p.targets['prune-lockfile'].inputs);
       expect(inputs).not.toContain('bun.lock');
-      expect(p.targets['bun-prune-lockfile'].inputs).toContainEqual(runtime);
+      expect(p.targets['prune-lockfile'].inputs).toContainEqual(runtime);
     });
 
     test('non-cacheable targets stay uncached', async () => {
       const p = await privateApp();
-      for (const t of ['bun-fmt', 'bun-serve', 'bun-start'])
+      for (const t of ['format', 'serve', 'start'])
         expect(p.targets[t].cache).toBe(false);
     });
 
@@ -195,14 +193,14 @@ describe('createNodesV2', () => {
       write('libs/pub/tsconfig.json', '{}');
       write('libs/pub/src/index.ts');
       const { 'libs/pub': p } = await infer(['libs/pub/bunfig.toml']);
-      expect(p.targets['bun-build'].inputs).toContainEqual({
+      expect(p.targets['build'].inputs).toContainEqual({
         externalDependencies: ['typescript'],
       });
     });
 
     test('plain builds do not depend on typescript', async () => {
       const p = await privateApp();
-      expect(JSON.stringify(p.targets['bun-build'].inputs)).not.toContain(
+      expect(JSON.stringify(p.targets['build'].inputs)).not.toContain(
         'typescript',
       );
     });
@@ -211,7 +209,10 @@ describe('createNodesV2', () => {
   describe('opting out', () => {
     async function app(options: Record<string, unknown>, root = 'apps/a') {
       write(`${root}/bunfig.toml`);
-      write(`${root}/package.json`, JSON.stringify({ name: 'a', private: true }));
+      write(
+        `${root}/package.json`,
+        JSON.stringify({ name: 'a', private: true }),
+      );
       write(`${root}/src/main.ts`);
       write(`${root}/src/main.test.ts`);
       return (await infer([`${root}/bunfig.toml`], options))[root];
@@ -219,15 +220,15 @@ describe('createNodesV2', () => {
 
     test('a target name of false skips that target', async () => {
       const p = await app({ fmtTargetName: false, fmtCheckTargetName: false });
-      expect(Object.keys(p.targets)).not.toContain('bun-fmt');
-      expect(Object.keys(p.targets)).not.toContain('bun-fmt-check');
-      expect(p.targets['bun-build']).toBeDefined();
+      expect(Object.keys(p.targets)).not.toContain('format');
+      expect(Object.keys(p.targets)).not.toContain('format-check');
+      expect(p.targets['build']).toBeDefined();
     });
 
     test('without a build target, start and prune are skipped', async () => {
       const p = await app({ buildTargetName: false });
       expect(Object.keys(p.targets).sort()).toEqual(
-        ['bun-fmt', 'bun-fmt-check', 'bun-lint', 'bun-serve', 'bun-test'].sort(),
+        ['format', 'format-check', 'lint', 'serve', 'test'].sort(),
       );
     });
 
@@ -284,6 +285,6 @@ describe('createNodesV2', () => {
     write('apps/a/node_modules/x/x.test.ts');
     write('apps/a/dist/y.spec.ts');
     const { 'apps/a': p } = await infer(['apps/a/bunfig.toml']);
-    expect(p.targets['bun-test']).toBeUndefined();
+    expect(p.targets['test']).toBeUndefined();
   });
 });

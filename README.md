@@ -24,9 +24,9 @@ nx g @onward-partners/nx-bun:init
 nx g @onward-partners/nx-bun:application apps/api
 nx g @onward-partners/nx-bun:library libs/util --importPath=@acme/util
 
-nx run api:bun-test
-nx run api:bun-serve      # run the TypeScript source with bun --watch
-nx run api:bun-start      # build, then run the compiled output
+nx run api:test
+nx run api:serve      # run the TypeScript source with bun --watch
+nx run api:start      # build, then run the compiled output
 ```
 
 ## Generators
@@ -42,28 +42,28 @@ nx run api:bun-start      # build, then run the compiled output
 
 A project is a Bun project when `bunfig.toml` sits next to a `package.json` or `project.json`. A `bunfig.toml` in the workspace root is ignored (it usually only holds install settings such as the registry scope); set `rootProject: true` if the root really is a Bun project.
 
-| Target                     | Created when                                   | What it does                                                                                  |
-| -------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `bun-test`                 | test files exist                               | `bun test`                                                                                    |
-| `bun-fmt`, `bun-fmt-check` | always                                         | `bun fmt`, `bun fmt --check`                                                                  |
-| `bun-check`                | `tsconfig.json` exists                         | `bun check` (type check)                                                                      |
-| `bun-lint`                 | always                                         | `bun lint`                                                                                    |
-| `bun-build`                | entry found (`src/index.ts`, `src/main.ts`, …) | `bun build`; publishable projects also get `dts`, `generatePackageJson`, `packages: external` |
-| `bun-serve`                | entry found                                    | runs the **source** with `bun --watch` (continuous)                                           |
-| `bun-start`                | entry found                                    | builds, then runs the **compiled output**                                                     |
-| `bun-prune-lockfile`       | private project with entry                     | `package.json` + `bun.lock` with only the needed packages                                     |
-| `nx-release-publish`       | non-private project with entry                 | `bun publish` on `dist/<root>` via this plugin's `release-publish` executor                   |
+| Target                   | Created when                                   | What it does                                                                                  |
+| ------------------------ | ---------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `test`                   | test files exist                               | `bun test`                                                                                    |
+| `format`, `format-check` | always                                         | `bun fmt`, `bun fmt --check`                                                                  |
+| `check`                  | `tsconfig.json` exists                         | `bun check` (type check)                                                                      |
+| `lint`                   | always                                         | `bun lint`                                                                                    |
+| `build`                  | entry found (`src/index.ts`, `src/main.ts`, …) | `bun build`; publishable projects also get `dts`, `generatePackageJson`, `packages: external` |
+| `serve`                  | entry found                                    | runs the **source** with `bun --watch` (continuous)                                           |
+| `start`                  | entry found                                    | builds, then runs the **compiled output**                                                     |
+| `prune-lockfile`         | private project with entry                     | `package.json` + `bun.lock` with only the needed packages                                     |
+| `nx-release-publish`     | non-private project with entry                 | `bun publish` on `dist/<root>` via this plugin's `release-publish` executor                   |
 
 Plugin options:
 
-| Option                                                                                                                                   | Effect                                                                                                    |
-| ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `buildTargetName`, `testTargetName`, `serveTargetName`, `startTargetName`, `fmtTargetName`, `fmtCheckTargetName`, `checkTargetName`, `lintTargetName`, `pruneLockfileTargetName` | Rename a target, or set it to `false` to not infer it (for example `fmtTargetName: false` if you use Prettier). |
-| `releasePublish: false`                                                                                                                  | Do not infer `nx-release-publish`.                                                                        |
-| `include`, `exclude`                                                                                                                     | Globs (`*`, `**`, `?`) on project roots. Only matching projects (`include`) / never matching ones (`exclude`) get targets. |
-| `rootProject`                                                                                                                            | Also infer targets for a `bunfig.toml` in the workspace root. Default `false`.                            |
+| Option                                                                                                                                                                           | Effect                                                                                                                     |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `buildTargetName`, `testTargetName`, `serveTargetName`, `startTargetName`, `fmtTargetName`, `fmtCheckTargetName`, `checkTargetName`, `lintTargetName`, `pruneLockfileTargetName` | Rename a target, or set it to `false` to not infer it (for example `fmtTargetName: false` if you use Prettier).            |
+| `releasePublish: false`                                                                                                                                                          | Do not infer `nx-release-publish`.                                                                                         |
+| `include`, `exclude`                                                                                                                                                             | Globs (`*`, `**`, `?`) on project roots. Only matching projects (`include`) / never matching ones (`exclude`) get targets. |
+| `rootProject`                                                                                                                                                                    | Also infer targets for a `bunfig.toml` in the workspace root. Default `false`.                                             |
 
-`bun-start` and `bun-prune-lockfile` need the build target, so they are skipped when `buildTargetName` is `false`. A project that already defines its own `build` can set `buildTargetName: false` (and the other names) or be listed in `exclude`.
+`start` and `prune-lockfile` need the build target, so they are skipped when `buildTargetName` is `false`. A project that already defines its own `build` can set `buildTargetName: false` (and the other names) or be listed in `exclude`.
 
 ```jsonc
 // nx.json
@@ -143,7 +143,7 @@ git push origin v0.1.0
 
 1. Create the `onward-partners` organization on npmjs.com.
 2. Publish the first version manually (trusted publishing can only be configured for an existing package): `bun run prepublish:check && bun run build`, then `cd packages/nx-bun/dist && npm login && npm publish --access public`.
-3. On npmjs.com open the package → *Settings* → *Trusted Publisher* → GitHub Actions: organization `onward-partners`, repository `nx-bun`, workflow `release.yml`. Optionally set the package to *Require two-factor authentication and disallow tokens*.
+3. On npmjs.com open the package → _Settings_ → _Trusted Publisher_ → GitHub Actions: organization `onward-partners`, repository `nx-bun`, workflow `release.yml`. Optionally set the package to _Require two-factor authentication and disallow tokens_.
 
 `bun run pack` writes a tarball to `tmp/` so you can inspect the contents first.
 

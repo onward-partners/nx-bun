@@ -64,15 +64,15 @@ export const createNodesV2: CreateNodesV2<BunPluginOptions> = [
         const name = (configured: TargetName | undefined, fallback: string) =>
           configured === undefined ? fallback : configured;
         const names = {
-          test: name(options?.testTargetName, 'bun-test'),
-          fmt: name(options?.fmtTargetName, 'bun-fmt'),
-          fmtCheck: name(options?.fmtCheckTargetName, 'bun-fmt-check'),
-          check: name(options?.checkTargetName, 'bun-check'),
-          lint: name(options?.lintTargetName, 'bun-lint'),
-          build: name(options?.buildTargetName, 'bun-build'),
-          serve: name(options?.serveTargetName, 'bun-serve'),
-          start: name(options?.startTargetName, 'bun-start'),
-          prune: name(options?.pruneLockfileTargetName, 'bun-prune-lockfile'),
+          test: name(options?.testTargetName, 'test'),
+          fmt: name(options?.fmtTargetName, 'format'),
+          fmtCheck: name(options?.fmtCheckTargetName, 'format-check'),
+          check: name(options?.checkTargetName, 'check'),
+          lint: name(options?.lintTargetName, 'lint'),
+          build: name(options?.buildTargetName, 'build'),
+          serve: name(options?.serveTargetName, 'serve'),
+          start: name(options?.startTargetName, 'start'),
+          prune: name(options?.pruneLockfileTargetName, 'prune-lockfile'),
         };
         const pkg = hasPkg ? readJson(abs('package.json')) : undefined;
         const projectName = readProjectName(abs, root);
@@ -230,10 +230,7 @@ export const createNodesV2: CreateNodesV2<BunPluginOptions> = [
 
 /** Convert a glob (`*`, `**`, `?`) to a RegExp matching a whole path. */
 export function globToRegExp(glob: string): RegExp {
-  const g = glob
-    .replace(/\\/g, '/')
-    .replace(/^\.\//, '')
-    .replace(/\/+$/, '');
+  const g = glob.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
   let re = '';
   for (let i = 0; i < g.length; i++) {
     const c = g[i];

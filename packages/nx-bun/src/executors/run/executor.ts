@@ -11,7 +11,7 @@ import type { BuildExecutorOptions } from '../build/executor';
 export interface RunExecutorOptions {
   /** Run TypeScript/JavaScript source directly with Bun. */
   main?: string;
-  /** Run the compiled output of a `@onward-partners/nx-bun:build` target, e.g. `myapp:bun-build`. */
+  /** Run the compiled output of a `@onward-partners/nx-bun:build` target, e.g. `myapp:build`. */
   buildTarget?: string;
   /** Runtime for compiled JS output. Ignored for `--compile` executables. */
   runtime?: 'bun' | 'node';

@@ -12,7 +12,7 @@
     },
     "buildTarget": {
       "type": "string",
-      "description": "Build target used to find the output directory. Defaults to `<project>:bun-build`.",
+      "description": "Build target used to find the output directory. Defaults to `<project>:build`.",
       "x-completion-type": "target"
     },
     "exactVersions": {
