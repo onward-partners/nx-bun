@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -150,8 +151,10 @@ describe('build executor', () => {
     expect(result.success).toBe(true);
     const run = Bun.spawnSync(['bun', join(ws, 'dist/main.js')]);
     const [dir, file] = run.stdout.toString().trim().split('|');
-    expect(dir).toBe(join(ws, 'dist'));
-    expect(file).toBe(join(ws, 'dist', 'main.js'));
+    // The runtime reports real paths (/private/var on macOS, long names on Windows).
+    const real = realpathSync.native(join(ws, 'dist'));
+    expect(dir).toBe(real);
+    expect(file).toBe(join(real, 'main.js'));
   });
 
   test('external.fromPackageJson keeps dependencies external and bundles ESM-only ones', async () => {
