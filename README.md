@@ -80,7 +80,7 @@ Plugin options:
 ## Executors
 
 - **`run`** – `main` runs TypeScript/JavaScript source directly; `buildTarget` runs the compiled output of a build target (`runtime: bun | node`; `--compile` binaries start directly). Also `watch`, `hot`, `args`, `env`.
-- **`build`** – `entryPoints`, `outputPath` / `outfile` (`outfile` wins), `target`, `format`, `minify`, `sourcemap`, `splitting`, `compile`, `packages`, `external`, `define`, `dts`, `generatePackageJson`, `assets`, `clean` (empty the output first) and `plugins` (see below).
+- **`build`** – `entryPoints`, `outputPath` / `outfile` (`outfile` wins), `target`, `format`, `minify`, `sourcemap`, `splitting`, `compile`, `packages`, `external`, `externalPatterns`, `define`, `naming`, `banner`, `rename`, `rewriteDirname`, `bundles`, `dts`, `generatePackageJson`, `assets`, `clean` (empty the output first) and `plugins` (see below).
 - **`test`** – `testFiles`, `timeout`, `bail`, `coverage`, `coverageReporter`, `updateSnapshots`, `watch`, `testNamePattern`, `reporter`, `passWithNoTests`, `concurrent`, `randomize`, `only`.
 - **`fmt`** – `files`, `check`, `printWidth`, `useTabs`, `noSemi`, `singleQuote`, `changed`.
 - **`check`** – `files`, `project`, `build`, `pretty`, `all`, `threads`, `timing`.
@@ -90,7 +90,7 @@ Plugin options:
 
 ### Bun plugins
 
-`bun build` has no plugin flag, so `plugins` runs the build through `Bun.build()`. List module paths whose default export is a `BunPlugin`, an array of them, or a function returning either (raw `args` are not supported in this mode):
+`bun build` has no plugin flag, so `plugins` runs the build through `Bun.build()`. List module paths whose default export is a `BunPlugin`, an array of them, or a function returning either. A function receives `{ workspaceRoot, projectRoot, projectName, bundle }` (absolute paths; also set as `NX_BUN_WORKSPACE_ROOT` / `NX_BUN_PROJECT_ROOT` for plain plugin objects):
 
 ```jsonc
 "build": {
@@ -98,6 +98,42 @@ Plugin options:
   "options": { "entryPoints": ["apps/cli/src/main.ts"], "outputPath": "dist/apps/cli", "clean": true, "plugins": ["apps/cli/stub-plugin.ts"] }
 }
 ```
+
+Raw `args` work together with `plugins`: they are translated to `Bun.build()` settings (`--minify*`, `--sourcemap`, `--splitting`, `--target`, `--format`, `--packages`, `--outdir`, `--outfile`, `--root`, `--public-path`, `--entry-naming`, `--chunk-naming`, `--asset-naming`, `--banner`, `--footer`, `--env`, `--external`, `--define`, `--loader`, `--conditions`, `--drop`, `--compile`) and win over the typed options. Any other flag is an error, not silently ignored.
+
+### Several bundles, naming, banner
+
+`bundles` builds several bundles in one run. Each bundle inherits the target-level options it does not set (`outputPath`, `minify`, ...):
+
+```jsonc
+"build": {
+  "executor": "@onward-partners/nx-bun:build",
+  "options": {
+    "outputPath": "dist/apps/api",
+    "bundles": [
+      { "entryPoints": ["apps/api/src/main.ts"], "target": "bun" },
+      {
+        "entryPoints": ["apps/api/src/workflows/index.ts"],
+        "target": "node",
+        "format": "esm",
+        "naming": "[name].mjs",
+        "banner": "// generated",
+        "rewriteDirname": true,
+        "external": { "fromPackageJson": true, "exclude": "esm-only" }
+      }
+    ]
+  }
+}
+```
+
+- **`naming`** – output name pattern for entry points (`[name].js`, `[dir]/[name].[ext]`, ...). Not with `outfile`.
+- **`rename`** – renames entry-point outputs after the build: `{ "*.worker.js": "*-worker.js" }`. A pattern without `/` matches the file name only; `*` captures and is repeated in the replacement in order. A key like `/^(.*).worker.js$/` is a regex whose value may use `$1`. Linked source maps follow the rename; chunks and assets keep their names.
+- **`banner`** – text at the top of every emitted JavaScript file.
+- **`rewriteDirname`** – Bun bakes the absolute *source* path into `__dirname` / `__filename`. This maps both to the emitted file's own location (via `import.meta.url` for ESM) and adds the needed lines to the banner. Needs `format` esm or cjs and a non-browser target.
+- **`external`** – a list, or `{ "fromPackageJson": true, "exclude": "esm-only" }`: every dependency of the workspace root `package.json` (or the file named by `fromPackageJson`) stays external, except those in `exclude` (names, `*` globs, and `"esm-only"` for packages that cannot be `require()`d, judged from their installed `package.json`). Uninstalled packages stay external.
+- **`externalPatterns`** – extra external specifiers, verbatim, e.g. `["foo/*"]`.
+
+`naming`, `banner`, `rename`, `rewriteDirname`, `bundles` and a computed `external` run the build through `Bun.build()`. `dts`, `generatePackageJson` and `assets` use the target's own `outputPath`/`outfile`, or the first bundle's if only bundles set one; `run` and `prune-lockfile` also look at the first bundle.
 
 ### Caching script targets
 

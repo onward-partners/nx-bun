@@ -7,8 +7,10 @@
   "properties": {
     "entryPoints": {
       "type": "array",
-      "description": "Entry files, relative to the workspace root (or cwd).",
-      "items": { "type": "string" },
+      "description": "Entry files, relative to the workspace root (or cwd). Required unless every bundle sets its own.",
+      "items": {
+        "type": "string"
+      },
       "minItems": 1
     },
     "outputPath": {
@@ -26,20 +28,39 @@
     },
     "target": {
       "type": "string",
-      "enum": ["browser", "bun", "node"],
+      "enum": [
+        "browser",
+        "bun",
+        "node"
+      ],
       "description": "Runtime target."
     },
     "format": {
       "type": "string",
-      "enum": ["esm", "cjs", "iife"],
+      "enum": [
+        "esm",
+        "cjs",
+        "iife"
+      ],
       "description": "Module format."
     },
-    "minify": { "type": "boolean", "default": false },
+    "minify": {
+      "type": "boolean",
+      "default": false
+    },
     "sourcemap": {
       "type": "string",
-      "enum": ["none", "linked", "inline", "external"]
+      "enum": [
+        "none",
+        "linked",
+        "inline",
+        "external"
+      ]
     },
-    "splitting": { "type": "boolean", "default": false },
+    "splitting": {
+      "type": "boolean",
+      "default": false
+    },
     "compile": {
       "type": "boolean",
       "description": "Compile into a standalone executable (`--compile`).",
@@ -47,22 +68,70 @@
     },
     "packages": {
       "type": "string",
-      "enum": ["bundle", "external"],
+      "enum": [
+        "bundle",
+        "external"
+      ],
       "description": "Bundle dependencies or keep them external."
     },
     "external": {
-      "type": "array",
-      "items": { "type": "string" }
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "fromPackageJson": {
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "description": "true: dependencies of the workspace root package.json; a string: another package.json (relative to the workspace root)."
+            },
+            "exclude": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ],
+              "description": "Dependencies to bundle instead: package names, * globs, or \"esm-only\" for every package that cannot be require()d."
+            }
+          },
+          "required": [
+            "fromPackageJson"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "description": "Packages to keep external: a list, or { fromPackageJson, exclude } to take the dependencies of a package.json."
     },
     "define": {
       "type": "array",
       "description": "Compile-time constants, e.g. `process.env.NODE_ENV=\"production\"`.",
-      "items": { "type": "string" }
+      "items": {
+        "type": "string"
+      }
     },
     "plugins": {
       "type": "array",
-      "description": "Bun plugins: module paths (relative to the workspace root) whose default export is a BunPlugin, an array of them, or a function returning either. Switches the build to `Bun.build()` since `bun build` has no plugin flag; `args` is not supported then.",
-      "items": { "type": "string" },
+      "description": "Bun plugins: module paths (relative to the workspace root) whose default export is a BunPlugin, an array of them, or a function returning either. A function receives { workspaceRoot, projectRoot, projectName, bundle } (absolute paths). Switches the build to Bun.build() since bun build has no plugin flag; raw args are translated to Bun.build() settings.",
+      "items": {
+        "type": "string"
+      },
       "x-completion-type": "file"
     },
     "clean": {
@@ -87,17 +156,203 @@
     "assets": {
       "type": "array",
       "description": "Files or folders copied into the output directory (relative to the workspace root).",
-      "items": { "type": "string" }
+      "items": {
+        "type": "string"
+      }
     },
     "env": {
       "type": "object",
-      "additionalProperties": { "type": "string" }
+      "additionalProperties": {
+        "type": "string"
+      }
     },
     "args": {
       "type": "array",
-      "description": "Additional raw flags for `bun build`.",
-      "items": { "type": "string" }
+      "description": "Additional raw flags for bun build. With plugins, bundles, naming, banner, rename, rewriteDirname or a computed external they are translated to Bun.build() settings; flags without an equivalent are an error.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "externalPatterns": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Extra external specifiers, verbatim. Bun accepts * wildcards, e.g. \"foo/*\"."
+    },
+    "naming": {
+      "type": "string",
+      "description": "Output name pattern for entry points, e.g. \"[name].js\" or \"[dir]/[name].[ext]\". Runs the build through Bun.build(). Not with outfile."
+    },
+    "banner": {
+      "type": "string",
+      "description": "Text put at the top of every emitted JavaScript file. Runs the build through Bun.build()."
+    },
+    "rename": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Rename entry-point outputs after the build, e.g. { \"*.worker.js\": \"*-worker.js\" }. A key like \"/^(.*)\\.worker\\.js$/\" is a regex whose value may use $1. Chunks and assets keep their names."
+    },
+    "rewriteDirname": {
+      "type": "boolean",
+      "default": false,
+      "description": "Make __dirname and __filename point at the emitted file instead of the source file Bun baked in. Adds to the banner. Needs format esm or cjs and a non-browser target."
+    },
+    "bundles": {
+      "type": "array",
+      "description": "Several bundles built in one run, in order. Each inherits the target-level options it does not set, e.g. { entryPoints, target, format, naming, banner }.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "entryPoints": {
+            "type": "array",
+            "description": "Entry files, relative to the workspace root (or cwd).",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outputPath": {
+            "type": "string",
+            "description": "Output directory (`--outdir`).",
+            "x-completion-type": "directory"
+          },
+          "outfile": {
+            "type": "string",
+            "description": "Output file (`--outfile`). Takes precedence over `outputPath`. Use with `compile` for a single executable."
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "browser",
+              "bun",
+              "node"
+            ],
+            "description": "Runtime target."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "esm",
+              "cjs",
+              "iife"
+            ],
+            "description": "Module format."
+          },
+          "minify": {
+            "type": "boolean",
+            "default": false
+          },
+          "sourcemap": {
+            "type": "string",
+            "enum": [
+              "none",
+              "linked",
+              "inline",
+              "external"
+            ]
+          },
+          "splitting": {
+            "type": "boolean",
+            "default": false
+          },
+          "compile": {
+            "type": "boolean",
+            "description": "Compile into a standalone executable (`--compile`).",
+            "default": false
+          },
+          "packages": {
+            "type": "string",
+            "enum": [
+              "bundle",
+              "external"
+            ],
+            "description": "Bundle dependencies or keep them external."
+          },
+          "external": {
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "fromPackageJson": {
+                    "oneOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ],
+                    "description": "true: dependencies of the workspace root package.json; a string: another package.json (relative to the workspace root)."
+                  },
+                  "exclude": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    ],
+                    "description": "Dependencies to bundle instead: package names, * globs, or \"esm-only\" for every package that cannot be require()d."
+                  }
+                },
+                "required": [
+                  "fromPackageJson"
+                ],
+                "additionalProperties": false
+              }
+            ],
+            "description": "Packages to keep external: a list, or { fromPackageJson, exclude } to take the dependencies of a package.json."
+          },
+          "define": {
+            "type": "array",
+            "description": "Compile-time constants, e.g. `process.env.NODE_ENV=\"production\"`.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "externalPatterns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Extra external specifiers, verbatim. Bun accepts * wildcards, e.g. \"foo/*\"."
+          },
+          "naming": {
+            "type": "string",
+            "description": "Output name pattern for entry points, e.g. \"[name].js\" or \"[dir]/[name].[ext]\". Runs the build through Bun.build(). Not with outfile."
+          },
+          "banner": {
+            "type": "string",
+            "description": "Text put at the top of every emitted JavaScript file. Runs the build through Bun.build()."
+          },
+          "rename": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Rename entry-point outputs after the build, e.g. { \"*.worker.js\": \"*-worker.js\" }. A key like \"/^(.*)\\.worker\\.js$/\" is a regex whose value may use $1. Chunks and assets keep their names."
+          },
+          "rewriteDirname": {
+            "type": "boolean",
+            "default": false,
+            "description": "Make __dirname and __filename point at the emitted file instead of the source file Bun baked in. Adds to the banner. Needs format esm or cjs and a non-browser target."
+          }
+        },
+        "additionalProperties": false
+      },
+      "minItems": 1
     }
-  },
-  "required": ["entryPoints"]
+  }
 }

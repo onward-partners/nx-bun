@@ -6,6 +6,7 @@ import {
 import { existsSync } from 'node:fs';
 import { basename, extname, isAbsolute, join } from 'node:path';
 import { resolveCwd, runBun, runProcess } from '../../utils/run-bun';
+import { resolveBundles } from '../../utils/bundle';
 import type { BuildExecutorOptions } from '../build/executor';
 
 export interface RunExecutorOptions {
@@ -29,11 +30,13 @@ export interface RunExecutorOptions {
 
 /** Work out which file the build target produces. */
 export function resolveBuiltFile(
-  build: BuildExecutorOptions,
+  options: BuildExecutorOptions,
   root: string,
   override?: string,
   platform: NodeJS.Platform = process.platform,
 ): string {
+  // With several bundles, the first one is the one to run.
+  const build = resolveBundles(options)[0];
   const abs = (p: string) => (isAbsolute(p) ? p : join(root, p));
   if (override) return abs(override);
   if (build.outfile) {

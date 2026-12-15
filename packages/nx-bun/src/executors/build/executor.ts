@@ -9,38 +9,41 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, isAbsolute, join, relative } from 'node:path';
+import { dirname, isAbsolute, join, relative } from 'node:path';
 import {
   BUILD_CONFIG_ENV,
+  BUILD_RESULT_ENV,
   BUILD_SCRIPT,
   type BunBuildApiConfig,
-  defineToObject,
 } from '../../utils/bun-build-api';
+import {
+  type BuildOutput,
+  type BundleOptions,
+  type BundleSetOptions,
+  applyArgs,
+  applyRename,
+  externalPackageNames,
+  needsBuildApi,
+  outputTarget,
+  parseBuildArgs,
+  resolveBundles,
+  resolveExternals,
+  toApiConfig,
+} from '../../utils/bundle';
 import {
   collectNpmDependencies,
   filterDependencies,
 } from '../../utils/dependencies';
 import { resolveCwd, runBun, runProcess, toFlags } from '../../utils/run-bun';
 
-export interface BuildExecutorOptions {
-  entryPoints: string[];
-  outputPath?: string;
-  outfile?: string;
+export interface BuildExecutorOptions extends BundleSetOptions {
   cwd?: string;
-  target?: 'browser' | 'bun' | 'node';
-  format?: 'esm' | 'cjs' | 'iife';
-  minify?: boolean;
-  sourcemap?: 'none' | 'linked' | 'inline' | 'external';
-  splitting?: boolean;
-  compile?: boolean;
-  packages?: 'bundle' | 'external';
-  external?: string[];
-  define?: string[];
   /**
    * Bun plugins for `Bun.build()`: paths to modules (relative to the workspace
    * root or cwd) whose default export is a BunPlugin, an array of them, or a
-   * function returning either. `bun build` has no plugin flag, so the build
-   * then runs through the JavaScript API; `args` is not supported in that mode.
+   * function returning either. A function receives `{ workspaceRoot,
+   * projectRoot, projectName, bundle }`. `bun build` has no plugin flag, so the
+   * build then runs through the JavaScript API; raw `args` are translated.
    */
   plugins?: string[];
   /** Empty the output (`outputPath`, or the `outfile`) before building. */
@@ -75,35 +78,56 @@ export default async function buildExecutor(
   options: BuildExecutorOptions,
   context: ExecutorContext,
 ): Promise<{ success: boolean }> {
-  if (!options.outfile && !options.outputPath) {
-    throw new Error('Either `outputPath` or `outfile` is required.');
+  const bundles = resolveBundles(options);
+  for (const bundle of bundles) {
+    if (!bundle.entryPoints?.length) {
+      throw new Error('`entryPoints` is required (on the target or each bundle).');
+    }
+    if (!outputTarget(bundle)) {
+      throw new Error('Either `outputPath` or `outfile` is required.');
+    }
   }
   const cwd = resolveCwd(context, options.cwd, 'workspace');
-  if (options.clean) clean(options, context.root);
+  if (options.clean) {
+    const targets = new Set(bundles.map(b => outputTarget(b) as string));
+    for (const target of targets) clean(target, context.root);
+  }
 
-  const bundle = options.plugins?.length
-    ? await buildWithPlugins(options, cwd)
-    : await buildWithCli(options, cwd);
-  if (!bundle.success) return { success: false };
+  const useApi = Boolean(options.plugins?.length) || bundles.some(needsBuildApi);
+  let externals: string[];
+  if (useApi) {
+    const built = await buildWithApi(options, bundles, context, cwd);
+    if (!built) return { success: false };
+    externals = built;
+  } else {
+    // A single bundle: the top-level options, passed to `bun build` as flags.
+    const [bundle] = bundles;
+    externals = [...(bundle.external as string[] | undefined ?? []), ...(bundle.externalPatterns ?? [])];
+    const { success } = await buildWithCli(options, bundle, externals, cwd);
+    if (!success) return { success: false };
+  }
 
-  const outDir = options.outputPath
-    ? abs(context.root, options.outputPath)
-    : dirname(abs(context.root, options.outfile as string));
+  // Output next to which dts, package.json and assets go: the target's own, or the first bundle's.
+  const source = outputTarget(options) ? options : bundles[0];
+  const outDir = source.outfile
+    ? dirname(abs(context.root, source.outfile))
+    : abs(context.root, source.outputPath as string);
 
   if (options.dts && !(await emitDeclarations(options, context, outDir))) {
     return { success: false };
   }
-  if (options.generatePackageJson) writePackageJson(options, context, outDir);
+  if (options.generatePackageJson) {
+    const all = bundles.some(b => b.packages === 'external');
+    writePackageJson(context, outDir, all ? 'all' : externalPackageNames(externals));
+  }
   if (options.assets?.length) copyAssets(options.assets, context.root, outDir);
   return { success: true };
 }
 
 const abs = (root: string, p: string) => (isAbsolute(p) ? p : join(root, p));
 
-function clean(options: BuildExecutorOptions, root: string): void {
-  // `outfile` wins over `outputPath`, as in the build itself.
-  const target = options.outfile ?? options.outputPath;
-  const path = abs(root, target as string);
+function clean(target: string, root: string): void {
+  const path = abs(root, target);
   const rel = relative(root, path);
   if (!rel || rel.startsWith('..') || isAbsolute(rel)) {
     throw new Error(
@@ -113,15 +137,22 @@ function clean(options: BuildExecutorOptions, root: string): void {
   rmSync(path, { recursive: true, force: true });
 }
 
-function buildWithCli(options: BuildExecutorOptions, cwd: string) {
+function buildWithCli(
+  options: BuildExecutorOptions,
+  bundle: BundleOptions,
+  externals: string[],
+  cwd: string,
+) {
   const args = [
     'build',
-    ...options.entryPoints,
+    ...(bundle.entryPoints as string[]),
     // `outfile` wins over `outputPath` so configurations can switch to a single file.
     ...toFlags(
-      (options.outfile
-        ? { ...options, outputPath: undefined }
-        : options) as unknown as Record<string, unknown>,
+      {
+        ...bundle,
+        external: externals,
+        outputPath: bundle.outfile ? undefined : bundle.outputPath,
+      } as Record<string, unknown>,
       FLAGS,
     ),
     ...(options.args ?? []),
@@ -129,46 +160,79 @@ function buildWithCli(options: BuildExecutorOptions, cwd: string) {
   return runBun(args, { cwd, env: options.env });
 }
 
-function buildWithPlugins(options: BuildExecutorOptions, cwd: string) {
-  if (options.args?.length) {
-    throw new Error(
-      '`args` cannot be combined with `plugins`: raw CLI flags do not apply to Bun.build(). Use the typed options.',
-    );
-  }
-  const config: Record<string, unknown> = {
-    entrypoints: options.entryPoints,
-    target: options.target,
-    format: options.format,
-    minify: options.minify,
-    sourcemap: options.sourcemap,
-    splitting: options.splitting,
-    packages: options.packages,
-    external: options.external,
-    define: options.define ? defineToObject(options.define) : undefined,
-  };
-  if (options.outfile) {
-    // Bun.build() has no `outfile`: write into its folder under that name.
-    const file = abs(cwd, options.outfile);
-    config.outdir = dirname(file);
-    config.naming = basename(file);
-  } else {
-    config.outdir = options.outputPath;
-  }
-  if (options.compile) config.compile = true;
+/**
+ * Build every bundle through `Bun.build()`. Returns the combined external
+ * list (for `generatePackageJson`), or undefined when a bundle failed.
+ */
+async function buildWithApi(
+  options: BuildExecutorOptions,
+  bundles: BundleOptions[],
+  context: ExecutorContext,
+  cwd: string,
+): Promise<string[] | undefined> {
+  const parsed = parseBuildArgs(options.args);
+  const externals = new Set<string>();
+  const outDirs: string[] = [];
+  const renames: (Record<string, string> | undefined)[] = [];
+  const builds = bundles.map(original => {
+    const bundle = applyArgs(original, parsed);
+    const list = resolveExternals(bundle, context.root);
+    for (const e of list) externals.add(e);
+    const { config, outDir } = toApiConfig(bundle, parsed, list, cwd);
+    outDirs.push(outDir);
+    renames.push(bundle.rename);
+    return config;
+  });
+
+  const projectRoot = projectRootOf(context);
   const payload: BunBuildApiConfig = {
-    plugins: options.plugins!.map(p => abs(cwd, p)),
-    config,
+    plugins: (options.plugins ?? []).map(p => abs(cwd, p)),
+    context: {
+      workspaceRoot: context.root,
+      projectRoot,
+      projectName: context.projectName,
+    },
+    builds,
   };
-  console.log(`> bun build (Bun.build API, ${payload.plugins.length} plugin(s))`);
+  console.log(
+    `> bun build (Bun.build API, ${builds.length} bundle(s), ${payload.plugins.length} plugin(s))`,
+  );
   // A temp file, not `bun -e`: the script spans lines, which a Windows shell
   // fallback would mangle.
   const dir = mkdtempSync(join(tmpdir(), 'nx-bun-build-'));
   const script = join(dir, 'build.mjs');
+  const resultFile = join(dir, 'result.json');
   writeFileSync(script, BUILD_SCRIPT);
-  return runBun(['run', script], {
-    cwd,
-    env: { ...options.env, [BUILD_CONFIG_ENV]: JSON.stringify(payload) },
-  }).finally(() => rmSync(dir, { recursive: true, force: true }));
+  try {
+    const { success } = await runBun(['run', script], {
+      cwd,
+      env: {
+        ...options.env,
+        [BUILD_CONFIG_ENV]: JSON.stringify(payload),
+        [BUILD_RESULT_ENV]: resultFile,
+        NX_BUN_WORKSPACE_ROOT: context.root,
+        NX_BUN_PROJECT_ROOT: projectRoot,
+      },
+    });
+    if (!success) return undefined;
+    const results: BuildOutput[][] = JSON.parse(readFileSync(resultFile, 'utf8'));
+    results.forEach((outputs, i) => {
+      const rename = renames[i];
+      if (!rename || !Object.keys(rename).length) return;
+      for (const line of applyRename(outputs, outDirs[i], rename)) {
+        console.log(`> renamed ${line}`);
+      }
+    });
+    return [...externals];
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function projectRootOf(context: ExecutorContext): string {
+  const root =
+    context.projectsConfigurations?.projects[context.projectName ?? '']?.root;
+  return root ? join(context.root, root) : context.root;
 }
 
 async function emitDeclarations(
@@ -211,9 +275,9 @@ async function emitDeclarations(
 }
 
 function writePackageJson(
-  options: BuildExecutorOptions,
   context: ExecutorContext,
   outDir: string,
+  mode: 'all' | string[],
 ): void {
   const project =
     context.projectsConfigurations?.projects[context.projectName ?? ''];
@@ -224,8 +288,6 @@ function writePackageJson(
   const pkg = JSON.parse(readFileSync(source, 'utf8'));
   const { scripts, devDependencies, nx, ...rest } = pkg;
 
-  const mode =
-    options.packages === 'external' ? 'all' : (options.external ?? []);
   const deps = filterDependencies(
     collectNpmDependencies(context.projectGraph, context.projectName as string),
     mode,

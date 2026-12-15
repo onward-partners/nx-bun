@@ -50,20 +50,139 @@ describe('build executor', () => {
     expect(readFileSync(join(ws, 'dist/main.js'), 'utf8')).toContain('STUBBED');
   });
 
-  test('plugins reject raw args', async () => {
-    write('src/main.ts', '');
+  test('plugins work together with raw args', async () => {
+    write('src/main.ts', 'export const a = 1;\n');
     write('p.ts', 'export default { name: "n", setup() {} };');
+    const result = await buildExecutor(
+      {
+        entryPoints: ['src/main.ts'],
+        outputPath: 'dist',
+        plugins: ['p.ts'],
+        args: ['--minify', '--banner=/*ARGS*/'],
+      },
+      ctx(),
+    );
+    expect(result.success).toBe(true);
+    expect(readFileSync(join(ws, 'dist/main.js'), 'utf8')).toContain('/*ARGS*/');
+  });
+
+  test('unsupported raw args fail loudly in API mode', async () => {
+    write('src/main.ts', '');
     await expect(
       buildExecutor(
         {
           entryPoints: ['src/main.ts'],
           outputPath: 'dist',
-          plugins: ['p.ts'],
-          args: ['--minify'],
+          banner: 'x',
+          args: ['--no-clear-screen'],
         },
         ctx(),
       ),
-    ).rejects.toThrow('cannot be combined');
+    ).rejects.toThrow('Unsupported flag');
+  });
+
+  test('plugin functions receive workspace and project root', async () => {
+    write('src/main.ts', 'console.log(1);\n');
+    write(
+      'p.ts',
+      `import { writeFileSync } from 'node:fs';
+      export default (ctx) => {
+        writeFileSync(ctx.workspaceRoot + '/ctx.json', JSON.stringify(ctx));
+        return { name: 'ctx', setup() {} };
+      };`,
+    );
+    const result = await buildExecutor(
+      { entryPoints: ['src/main.ts'], outputPath: 'dist', plugins: ['p.ts'] },
+      {
+        root: ws,
+        projectName: 'app',
+        projectsConfigurations: { projects: { app: { root: 'apps/app' } } },
+      } as any,
+    );
+    expect(result.success).toBe(true);
+    expect(JSON.parse(readFileSync(join(ws, 'ctx.json'), 'utf8'))).toEqual({
+      workspaceRoot: ws,
+      projectRoot: join(ws, 'apps/app'),
+      projectName: 'app',
+      bundle: 0,
+    });
+  });
+
+  test('bundles build several targets with naming, banner and rename', async () => {
+    write('src/main.ts', 'console.log("main");\n');
+    write('src/job.worker.ts', 'console.log("worker");\n');
+    const result = await buildExecutor(
+      {
+        outputPath: 'dist',
+        bundles: [
+          { entryPoints: ['src/main.ts'], target: 'bun', banner: '/*APP*/' },
+          {
+            entryPoints: ['src/job.worker.ts'],
+            target: 'node',
+            format: 'cjs',
+            naming: '[name].cjs',
+            banner: '/*WORKFLOW*/',
+            rename: { '*.worker.cjs': '*-worker.cjs' },
+          },
+        ],
+      },
+      ctx(),
+    );
+    expect(result.success).toBe(true);
+    expect(readFileSync(join(ws, 'dist/main.js'), 'utf8')).toContain('/*APP*/');
+    expect(existsSync(join(ws, 'dist/job.worker.cjs'))).toBe(false);
+    expect(readFileSync(join(ws, 'dist/job-worker.cjs'), 'utf8')).toContain(
+      '/*WORKFLOW*/',
+    );
+  });
+
+  test('rewriteDirname points __dirname at the emitted file', async () => {
+    write('src/main.ts', 'console.log(__dirname + "|" + __filename);\n');
+    const result = await buildExecutor(
+      {
+        entryPoints: ['src/main.ts'],
+        outputPath: 'dist',
+        target: 'node',
+        rewriteDirname: true,
+      },
+      ctx(),
+    );
+    expect(result.success).toBe(true);
+    const run = Bun.spawnSync(['bun', join(ws, 'dist/main.js')]);
+    const [dir, file] = run.stdout.toString().trim().split('|');
+    expect(dir).toBe(join(ws, 'dist'));
+    expect(file).toBe(join(ws, 'dist', 'main.js'));
+  });
+
+  test('external.fromPackageJson keeps dependencies external and bundles ESM-only ones', async () => {
+    write(
+      'package.json',
+      JSON.stringify({ dependencies: { cjs: '1', esm: '1' } }),
+    );
+    write('node_modules/cjs/package.json', '{"name":"cjs","main":"index.js"}');
+    write('node_modules/cjs/index.js', 'module.exports = "CJS";');
+    write(
+      'node_modules/esm/package.json',
+      '{"name":"esm","type":"module","exports":"./index.js"}',
+    );
+    write('node_modules/esm/index.js', 'export default "ESM_BUNDLED";');
+    write(
+      'src/main.ts',
+      'import a from "cjs";\nimport b from "esm";\nconsole.log(a, b);\n',
+    );
+    const result = await buildExecutor(
+      {
+        entryPoints: ['src/main.ts'],
+        outputPath: 'dist',
+        target: 'node',
+        external: { fromPackageJson: true, exclude: 'esm-only' },
+      },
+      ctx(),
+    );
+    expect(result.success).toBe(true);
+    const out = readFileSync(join(ws, 'dist/main.js'), 'utf8');
+    expect(out).toContain('from "cjs"');
+    expect(out).toContain('ESM_BUNDLED');
   });
 
   test('clean empties the output folder first', async () => {

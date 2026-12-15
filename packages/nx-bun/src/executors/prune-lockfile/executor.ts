@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { collectNpmDependencies } from '../../utils/dependencies';
 import { runBun } from '../../utils/run-bun';
+import { resolveBundles } from '../../utils/bundle';
 import type { BuildExecutorOptions } from '../build/executor';
 
 export interface PruneLockfileExecutorOptions {
@@ -85,10 +86,12 @@ function resolveOutDir(
 ): string {
   if (options.outputPath) return abs(context.root, options.outputPath);
   const buildTarget = options.buildTarget ?? `${context.projectName}:build`;
-  const build = readTargetOptions<BuildExecutorOptions>(
-    parseTargetString(buildTarget, context),
-    context,
-  );
+  const build = resolveBundles(
+    readTargetOptions<BuildExecutorOptions>(
+      parseTargetString(buildTarget, context),
+      context,
+    ),
+  )[0];
   if (build.outputPath) return abs(context.root, build.outputPath);
   if (build.outfile) return dirname(abs(context.root, build.outfile));
   throw new Error(
