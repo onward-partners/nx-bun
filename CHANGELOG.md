@@ -4,6 +4,13 @@ All notable changes to `@onward-partners/nx-bun` are documented here.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-15
+
+### Changed
+
+- `@nx/devkit` is now a regular dependency (pinned to 24.0.6) instead of a
+  peer dependency, as required for the Nx plugin registry.
+
 ## [0.1.0] - 2026-12-15
 
 ### Added

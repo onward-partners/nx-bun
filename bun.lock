@@ -7,7 +7,7 @@
     },
     "packages/nx-bun": {
       "name": "@onward-partners/nx-bun",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@nx/devkit": "24.0.6",
         "tslib": "^2.6.0",
