@@ -4,6 +4,13 @@ All notable changes to `@onward-partners/nx-bun` are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- `lint` executor: lints a project with `bun lint`. Options: `files`, `fix`,
+  `staged`, `changed`, `rules`, `typeAware`, `quiet`, `maxWarnings`.
+- Inferred `bun-lint` target; rename or disable it with the `lintTargetName`
+  plugin option.
+
 ## [0.0.5] - 2026-11-20
 
 ### Added

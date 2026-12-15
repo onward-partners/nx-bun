@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/schema",
+  "version": 2,
+  "title": "Bun lint executor",
+  "description": "Find and fix problems in JavaScript and TypeScript with `bun lint`.",
+  "type": "object",
+  "properties": {
+    "files": {
+      "type": "array",
+      "description": "Files, directories or patterns relative to cwd. Defaults to the project root.",
+      "items": { "type": "string" }
+    },
+    "cwd": {
+      "type": "string",
+      "description": "Working directory. Defaults to the project root."
+    },
+    "fix": {
+      "type": "boolean",
+      "description": "Fix problems and write the files (`--fix`).",
+      "default": false
+    },
+    "staged": {
+      "type": "boolean",
+      "description": "Only lint files that are staged in git (`--staged`).",
+      "default": false
+    },
+    "changed": {
+      "oneOf": [{ "type": "boolean" }, { "type": "string" }],
+      "description": "Only lint files that differ from a branch or commit (`--changed`)."
+    },
+    "rules": {
+      "type": "array",
+      "description": "Rule settings or plugins to turn off, e.g. `eqeqeq: [error, smart]` or `unicorn/*: off` (`--rule`).",
+      "items": { "type": "string" }
+    },
+    "typeAware": {
+      "type": "boolean",
+      "description": "Also run the rules that need types (`--type-aware`).",
+      "default": false
+    },
+    "quiet": {
+      "type": "boolean",
+      "description": "Report errors only (`--quiet`).",
+      "default": false
+    },
+    "maxWarnings": {
+      "type": "number",
+      "description": "Fail if there are more warnings than this (`--max-warnings`)."
+    },
+    "noScript": {
+      "type": "boolean",
+      "description": "Run the linter even if the project has a `lint` script.",
+      "default": false
+    },
+    "env": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "args": {
+      "type": "array",
+      "description": "Additional raw flags for `bun lint`.",
+      "items": { "type": "string" }
+    }
+  }
+}

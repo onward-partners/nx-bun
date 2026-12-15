@@ -47,6 +47,7 @@ describe('createNodesV2', () => {
         'bun-build',
         'bun-fmt',
         'bun-fmt-check',
+        'bun-lint',
         'bun-prune-lockfile',
         'bun-serve',
         'bun-start',
@@ -63,11 +64,21 @@ describe('createNodesV2', () => {
     expect(p.targets['nx-release-publish']).toBeUndefined();
   });
 
-  test('no tests and no entry: only fmt targets', async () => {
+  test('no tests and no entry: only fmt and lint targets', async () => {
     write('libs/x/bunfig.toml');
     write('libs/x/project.json', JSON.stringify({ name: 'x' }));
     const { 'libs/x': p } = await infer(['libs/x/bunfig.toml']);
-    expect(Object.keys(p.targets).sort()).toEqual(['bun-fmt', 'bun-fmt-check']);
+    expect(Object.keys(p.targets).sort()).toEqual([
+      'bun-fmt',
+      'bun-fmt-check',
+      'bun-lint',
+    ]);
+    expect(p.targets['bun-lint']).toMatchObject({
+      executor: '@onward-partners/nx-bun:lint',
+      cache: true,
+    });
+    const off = await infer(['libs/x/bunfig.toml'], { lintTargetName: false });
+    expect(off['libs/x'].targets['bun-lint']).toBeUndefined();
   });
 
   test('tsconfig.json adds a cached bun-check target', async () => {
@@ -216,7 +227,7 @@ describe('createNodesV2', () => {
     test('without a build target, start and prune are skipped', async () => {
       const p = await app({ buildTargetName: false });
       expect(Object.keys(p.targets).sort()).toEqual(
-        ['bun-fmt', 'bun-fmt-check', 'bun-serve', 'bun-test'].sort(),
+        ['bun-fmt', 'bun-fmt-check', 'bun-lint', 'bun-serve', 'bun-test'].sort(),
       );
     });
 

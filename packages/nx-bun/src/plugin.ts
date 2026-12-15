@@ -14,6 +14,7 @@ export interface BunPluginOptions {
   fmtTargetName?: TargetName;
   fmtCheckTargetName?: TargetName;
   checkTargetName?: TargetName;
+  lintTargetName?: TargetName;
   buildTargetName?: TargetName;
   serveTargetName?: TargetName;
   startTargetName?: TargetName;
@@ -67,6 +68,7 @@ export const createNodesV2: CreateNodesV2<BunPluginOptions> = [
           fmt: name(options?.fmtTargetName, 'bun-fmt'),
           fmtCheck: name(options?.fmtCheckTargetName, 'bun-fmt-check'),
           check: name(options?.checkTargetName, 'bun-check'),
+          lint: name(options?.lintTargetName, 'bun-lint'),
           build: name(options?.buildTargetName, 'bun-build'),
           serve: name(options?.serveTargetName, 'bun-serve'),
           start: name(options?.startTargetName, 'bun-start'),
@@ -107,6 +109,16 @@ export const createNodesV2: CreateNodesV2<BunPluginOptions> = [
             inputs: ['default', BUN_VERSION],
             options: { check: true },
             metadata: meta('Check formatting with bun fmt --check'),
+          };
+        }
+
+        if (names.lint) {
+          targets[names.lint] = {
+            executor: `${PLUGIN}:lint`,
+            cache: true,
+            inputs: ['default', BUN_VERSION],
+            options: {},
+            metadata: meta('Lint with bun lint'),
           };
         }
 
