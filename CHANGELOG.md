@@ -4,6 +4,34 @@ All notable changes to `@onward-partners/nx-bun` are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- Requires Bun 1.5. Generators add `@types/bun@^1.5.0`.
+- `build` executor: `dts` now uses `bun build --dts` instead of `tsc`, so it no
+  longer needs the `typescript` package, and the inferred `build` target no
+  longer has `typescript` as an input. It type checks first and also writes an
+  `.aot.ts` per entry. With `outfile`, the declaration is named after the output
+  file. `tsConfig` is passed as `--tsconfig-override`.
+
+### Added
+
+- `build` executor: `development` (Bun 1.5 builds for production by default and
+  inlines `NODE_ENV`), `bytecode`, and `compile` as an object with `aot`, `trim`,
+  `assets`, `autoloadDotenv` and `autoloadBunfig`. Raw `args` in `Bun.build()`
+  mode also accept `--development`, `--production`, `--bytecode`, `--aot`,
+  `--trim`, `--asset`, `--keep-names`, `--allow-overwrite`, `--check`, `--dts`,
+  `--input-sourcemaps`, `--preserve-symlinks`, `--react-fast-refresh`,
+  `--drop-labels`, `--tsconfig-raw`, `--legal-comments`, `--line-limit` and
+  `--abs-paths`.
+- `test` executor: `parallel`, `isolate`, `shard`, `timings`, `updateTimings`,
+  `environment`, `changed`, `filesFrom`, `check`, `reporterJunitSuites`.
+- `check` executor: `incremental`, `force`, `noFollowImports`. The inferred
+  `check` target caches `tsconfig.bun-check.tsbuildinfo`.
+- `run` executor: `check` (`bun run --check`).
+- `release-publish` executor: a prerelease without `tag` gets a dist-tag from its
+  version (Bun 1.5 refuses to publish one without), and `--provenance` in `args`,
+  which Bun 1.5 rejects, is dropped with a warning.
+
 ## [0.1.3] - 2026-12-15
 
 ### Fixed

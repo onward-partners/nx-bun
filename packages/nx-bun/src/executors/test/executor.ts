@@ -18,6 +18,26 @@ export interface TestExecutorOptions {
   concurrent?: boolean;
   randomize?: boolean;
   only?: boolean;
+  /** Run files in N worker processes (`--parallel`); true = one per CPU core. */
+  parallel?: number | boolean;
+  /** Fresh global object per file (`--isolate`), or only fresh modules (`"modules"`). */
+  isolate?: boolean | 'modules';
+  /** Run one part of the files, e.g. "1/3" (`--shard`). */
+  shard?: string;
+  /** JSON file(s) of per-file durations that balance shards and parallel workers (`--timings`). */
+  timings?: string[];
+  /** Write measured durations to the first `timings` file (`--update-timings`). */
+  updateTimings?: boolean;
+  /** DOM for the test files (`--environment`). */
+  environment?: 'node' | 'jsdom' | 'happy-dom';
+  /** Only test files affected by git changes (`--changed`); a string compares against that commit or branch. */
+  changed?: boolean | string;
+  /** Read test file paths from this file, one per line (`--files-from`). */
+  filesFrom?: string;
+  /** Type check before running (`--check`). */
+  check?: boolean;
+  /** How the junit reporter writes describe blocks (`--reporter-junit-suites`). */
+  reporterJunitSuites?: 'nested' | 'flat';
   env?: Record<string, string>;
   args?: string[];
 }
@@ -36,7 +56,19 @@ const FLAGS = {
   concurrent: { flag: '--concurrent', kind: 'bool' },
   randomize: { flag: '--randomize', kind: 'bool' },
   only: { flag: '--only', kind: 'bool' },
+  shard: { flag: '--shard', kind: 'value' },
+  environment: { flag: '--environment', kind: 'value' },
+  filesFrom: { flag: '--files-from', kind: 'value' },
+  reporterJunitSuites: { flag: '--reporter-junit-suites', kind: 'value' },
+  updateTimings: { flag: '--update-timings', kind: 'bool' },
+  check: { flag: '--check', kind: 'bool' },
 } as const;
+
+/** Options that are a bare flag when true and `--flag=value` otherwise. */
+function flagOrValue(flag: string, value: unknown): string[] {
+  if (value === undefined || value === false) return [];
+  return value === true ? [flag] : [`${flag}=${value}`];
+}
 
 export default async function testExecutor(
   options: TestExecutorOptions,
@@ -46,9 +78,14 @@ export default async function testExecutor(
     'test',
     ...toFlags(options as unknown as Record<string, unknown>, FLAGS),
   ];
-  if (options.bail === true) args.push('--bail');
-  else if (typeof options.bail === 'number')
-    args.push(`--bail=${options.bail}`);
+  args.push(
+    ...flagOrValue('--bail', options.bail),
+    ...flagOrValue('--parallel', options.parallel),
+    ...flagOrValue('--isolate', options.isolate),
+    ...flagOrValue('--changed', options.changed),
+  );
+  if (options.timings?.length)
+    args.push(`--timings=${options.timings.join(',')}`);
   args.push(...(options.args ?? []), ...(options.testFiles ?? []));
 
   const { success } = await runBun(args, {

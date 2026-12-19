@@ -23,6 +23,20 @@ export interface ExternalFromPackageJson {
   exclude?: string | string[];
 }
 
+/** `compile` as an object: a standalone executable with Bun 1.5's compile settings. */
+export interface CompileOptions {
+  /** Compile to machine code ahead of time (`--aot`, experimental). Type errors fail the build. */
+  aot?: boolean;
+  /** Remove the Bun and Node.js APIs the code never calls (`--trim`, experimental). */
+  trim?: boolean;
+  /** Files or folders embedded into the executable (`--asset`), relative to the cwd. */
+  assets?: string[];
+  /** Whether the executable loads .env files (`--[no-]compile-autoload-dotenv`). Bun: true, false with aot. */
+  autoloadDotenv?: boolean;
+  /** Whether the executable loads bunfig.toml (`--[no-]compile-autoload-bunfig`). Bun: true, false with aot or trim. */
+  autoloadBunfig?: boolean;
+}
+
 /** Everything that can differ between two bundles of one build target. */
 export interface BundleOptions {
   entryPoints?: string[];
@@ -33,7 +47,12 @@ export interface BundleOptions {
   minify?: boolean;
   sourcemap?: 'none' | 'linked' | 'inline' | 'external';
   splitting?: boolean;
-  compile?: boolean;
+  /** A standalone executable: `true`, or an object with compile settings. */
+  compile?: boolean | CompileOptions;
+  /** Build for development (`--development`). Bun 1.5 builds for production by default and inlines NODE_ENV. */
+  development?: boolean;
+  /** Ship a bytecode cache (`--bytecode`), for faster startup. */
+  bytecode?: boolean;
   packages?: 'bundle' | 'external';
   external?: string[] | ExternalFromPackageJson;
   /** Extra external specifiers, verbatim (Bun accepts `*`, e.g. `foo/*`). */
@@ -84,6 +103,8 @@ const BUNDLE_KEYS: (keyof BundleOptions)[] = [
   'sourcemap',
   'splitting',
   'compile',
+  'development',
+  'bytecode',
   'packages',
   'external',
   'externalPatterns',
@@ -136,6 +157,18 @@ const BOOLEAN_FLAGS = new Set([
   '--minify-identifiers',
   '--splitting',
   '--compile',
+  '--development',
+  '--production',
+  '--bytecode',
+  '--aot',
+  '--trim',
+  '--keep-names',
+  '--allow-overwrite',
+  '--check',
+  '--dts',
+  '--input-sourcemaps',
+  '--preserve-symlinks',
+  '--react-fast-refresh',
 ]);
 const VALUE_FLAGS = new Set([
   '--target',
@@ -158,6 +191,12 @@ const VALUE_FLAGS = new Set([
   '--loader',
   '--conditions',
   '--drop',
+  '--drop-labels',
+  '--asset',
+  '--tsconfig-raw',
+  '--legal-comments',
+  '--line-limit',
+  '--abs-paths',
 ]);
 
 /**
@@ -170,7 +209,9 @@ export function parseBuildArgs(args: string[] = []): ParsedArgs {
   const o = result.options as Record<string, unknown>;
   const minify: Record<string, boolean> = {};
   const lists: Record<string, string[]> = {};
-  const push = (key: string, value: string) => (lists[key] ??= []).push(value);
+  const push = (key: string, ...values: string[]) =>
+    (lists[key] ??= []).push(...values);
+  const compile: Record<string, unknown> = {};
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -190,9 +231,32 @@ export function parseBuildArgs(args: string[] = []): ParsedArgs {
       if (value !== undefined) {
         throw new Error(`Flag ${flag} does not take a value (got "${arg}").`);
       }
-      if (flag === '--minify') o.minify = true;
-      else if (flag.startsWith('--minify-')) minify[flag.slice(9)] = true;
-      else o[flag.slice(2)] = true;
+      switch (flag) {
+        case '--minify':
+          o.minify = true;
+          break;
+        case '--production':
+          // Production is Bun's default; the flag also minifies.
+          o.development = false;
+          o.minify = true;
+          break;
+        case '--aot':
+        case '--trim':
+          compile[flag.slice(2)] = true;
+          break;
+        case '--keep-names':
+          minify.keepNames = true;
+          break;
+        case '--compile':
+        case '--splitting':
+        case '--development':
+        case '--bytecode':
+          o[flag.slice(2)] = true;
+          break;
+        default:
+          if (flag.startsWith('--minify-')) minify[flag.slice(9)] = true;
+          else result.extra[camel(flag.slice(2))] = true;
+      }
       continue;
     }
     if (!VALUE_FLAGS.has(flag)) {
@@ -254,17 +318,42 @@ export function parseBuildArgs(args: string[] = []): ParsedArgs {
       case '--drop':
         push('drop', value);
         break;
+      case '--drop-labels':
+        push('dropLabels', ...value.split(','));
+        break;
+      case '--abs-paths':
+        push('absPaths', ...value.split(','));
+        break;
+      case '--asset':
+        push('assets', value);
+        break;
+      case '--tsconfig-raw':
+        result.extra.tsconfigRaw = value;
+        break;
+      case '--legal-comments':
+        result.extra.legalComments = value;
+        break;
+      case '--line-limit':
+        result.extra.lineLimit = Number(value);
+        break;
     }
   }
 
-  if (Object.keys(minify).length && o.minify !== true) {
+  if (Object.keys(minify).length) {
+    // `--minify` with `--keep-names` needs the object form too.
+    const all = o.minify === true;
     result.extra.minify = {
-      whitespace: false,
-      syntax: false,
-      identifiers: false,
+      whitespace: all,
+      syntax: all,
+      identifiers: all,
       ...minify,
     };
+    delete o.minify;
   }
+  if (lists.assets) compile.assets = lists.assets;
+  if (Object.keys(compile).length) o.compile = compile as CompileOptions;
+  if (lists.dropLabels) result.extra.dropLabels = lists.dropLabels;
+  if (lists.absPaths) result.extra.absPaths = lists.absPaths;
   if (lists.externalPatterns) o.externalPatterns = lists.externalPatterns;
   if (lists.define) o.define = lists.define;
   if (lists.conditions) result.extra.conditions = lists.conditions;
@@ -281,9 +370,36 @@ export function parseBuildArgs(args: string[] = []): ParsedArgs {
   return result;
 }
 
+const camel = (flag: string) =>
+  flag.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
+
+/** `compile` settings of a bundle as an object, or undefined when it does not compile. */
+export function compileOptions(
+  compile: BundleOptions['compile'],
+): CompileOptions | undefined {
+  if (!compile) return undefined;
+  return compile === true ? {} : compile;
+}
+
 /** Raw `args` win over the typed options, as they come last on the CLI. */
 export function applyArgs(bundle: BundleOptions, parsed: ParsedArgs): BundleOptions {
   const merged: BundleOptions = { ...bundle, ...parsed.options };
+  if (parsed.options.compile) {
+    // `--aot` / `--asset` add to the typed compile settings instead of replacing them.
+    const fromArgs = compileOptions(parsed.options.compile) as CompileOptions;
+    const typed = compileOptions(bundle.compile) ?? {};
+    merged.compile =
+      parsed.options.compile === true && !bundle.compile
+        ? true
+        : {
+            ...typed,
+            ...fromArgs,
+            assets:
+              typed.assets || fromArgs.assets
+                ? [...(typed.assets ?? []), ...(fromArgs.assets ?? [])]
+                : undefined,
+          };
+  }
   if (parsed.options.outputPath && !parsed.options.outfile) delete merged.outfile;
   if (parsed.options.outfile && !parsed.options.outputPath) delete merged.outputPath;
   if (bundle.define || parsed.options.define) {
@@ -472,20 +588,38 @@ export function toApiConfig(
     ...(bundle.define ? defineToObject(bundle.define) : undefined),
   };
 
+  // Flags only ever switch parts of minifying on, so they add to a typed `minify: true`.
+  const partial = parsed.extra.minify as Record<string, boolean> | undefined;
+  const minify =
+    partial && bundle.minify === true
+      ? { ...partial, whitespace: true, syntax: true, identifiers: true }
+      : (partial ?? bundle.minify);
+
   const config: Record<string, unknown> = {
     entrypoints: bundle.entryPoints,
     target: bundle.target,
     format: bundle.format,
-    minify: bundle.minify,
     sourcemap: bundle.sourcemap,
     splitting: bundle.splitting,
     packages: bundle.packages,
     external: externals.length ? externals : undefined,
     define: Object.keys(define).length ? define : undefined,
     banner: banner || undefined,
+    development: bundle.development,
+    bytecode: bundle.bytecode,
     ...parsed.extra,
+    minify,
   };
-  if (bundle.compile) config.compile = true;
+  const compile = compileOptions(bundle.compile);
+  if (compile) {
+    const settings = Object.fromEntries(
+      Object.entries({
+        ...compile,
+        assets: compile.assets?.map(a => abs(cwd, a)),
+      }).filter(([, v]) => v !== undefined),
+    );
+    config.compile = Object.keys(settings).length ? settings : true;
+  }
 
   let outDir: string;
   if (bundle.outfile) {

@@ -21,7 +21,9 @@ import {
   type BuildOutput,
   type BundleOptions,
   type BundleSetOptions,
+  type CompileOptions,
   applyArgs,
+  compileOptions,
   applyRename,
   externalPackageNames,
   needsBuildApi,
@@ -36,7 +38,7 @@ import {
   collectNpmDependencies,
   filterDependencies,
 } from '../../utils/dependencies';
-import { resolveCwd, runBun, runProcess, toFlags } from '../../utils/run-bun';
+import { resolveCwd, runBun, toFlags } from '../../utils/run-bun';
 
 export interface BuildExecutorOptions extends BundleSetOptions {
   cwd?: string;
@@ -52,9 +54,13 @@ export interface BuildExecutorOptions extends BundleSetOptions {
   clean?: boolean;
   /** Write a package.json (without dev tooling) next to the output. */
   generatePackageJson?: boolean;
-  /** Emit .d.ts files with tsc next to the output. */
+  /**
+   * Emit .d.ts files next to the output with `bun build --dts`, which type
+   * checks first: a type error fails the build. Applies to the target's own
+   * output, or the first bundle's.
+   */
   dts?: boolean;
-  /** tsconfig used for `dts`. Defaults to <projectRoot>/tsconfig.json. */
+  /** tsconfig used for `dts` (`--tsconfig-override`). Defaults to the nearest tsconfig.json of each file. */
   tsConfig?: string;
   /** Files or folders copied into the output, relative to the workspace root. */
   assets?: string[];
@@ -72,6 +78,8 @@ const FLAGS = {
   minify: { flag: '--minify', kind: 'bool' },
   splitting: { flag: '--splitting', kind: 'bool' },
   compile: { flag: '--compile', kind: 'bool' },
+  development: { flag: '--development', kind: 'bool' },
+  bytecode: { flag: '--bytecode', kind: 'bool' },
   external: { flag: '--external', kind: 'list' },
   define: { flag: '--define', kind: 'list' },
 } as const;
@@ -95,7 +103,12 @@ export default async function buildExecutor(
     for (const target of targets) clean(target, context.root);
   }
 
-  const useApi = Boolean(options.plugins?.length) || bundles.some(needsBuildApi);
+  // `bun build --dts` needs `--outdir`; Bun.build() writes an `outfile` into its folder.
+  const dtsWithOutfile = Boolean(options.dts && bundles[0].outfile);
+  const useApi =
+    Boolean(options.plugins?.length) ||
+    dtsWithOutfile ||
+    bundles.some(needsBuildApi);
   let externals: string[];
   if (useApi) {
     const built = await buildWithApi(options, bundles, context, cwd);
@@ -115,9 +128,6 @@ export default async function buildExecutor(
     ? dirname(abs(context.root, source.outfile))
     : abs(context.root, source.outputPath as string);
 
-  if (options.dts && !(await emitDeclarations(options, context, outDir))) {
-    return { success: false };
-  }
   if (options.generatePackageJson) {
     const all = bundles.some(b => b.packages === 'external');
     writePackageJson(context, outDir, all ? 'all' : externalPackageNames(externals));
@@ -152,11 +162,14 @@ function buildWithCli(
     ...toFlags(
       {
         ...bundle,
+        compile: Boolean(bundle.compile),
         external: externals,
         outputPath: bundle.outfile ? undefined : bundle.outputPath,
       } as Record<string, unknown>,
       FLAGS,
     ),
+    ...compileFlags(compileOptions(bundle.compile)),
+    ...(options.dts ? dtsFlags(options, cwd) : []),
     ...(options.args ?? []),
   ];
   return runBun(args, { cwd, env: options.env });
@@ -177,11 +190,15 @@ async function buildWithApi(
   const outDirs: string[] = [];
   const renames: (Record<string, string> | undefined)[] = [];
   const rewrites: (BuildFormat | undefined)[] = [];
-  const builds = bundles.map(original => {
+  const builds = bundles.map((original, i) => {
     const bundle = applyArgs(original, parsed);
     const list = resolveExternals(bundle, context.root);
     for (const e of list) externals.add(e);
     const { config, outDir } = toApiConfig(bundle, parsed, list, cwd);
+    if (options.dts && i === 0) {
+      config.dts = true;
+      if (options.tsConfig) config.tsconfig = abs(cwd, options.tsConfig);
+    }
     outDirs.push(outDir);
     renames.push(bundle.rename);
     rewrites.push(bundle.rewriteDirname ? (bundle.format ?? "esm") : undefined);
@@ -241,43 +258,28 @@ function projectRootOf(context: ExecutorContext): string {
   return root ? join(context.root, root) : context.root;
 }
 
-async function emitDeclarations(
-  options: BuildExecutorOptions,
-  context: ExecutorContext,
-  outDir: string,
-): Promise<boolean> {
-  let tsc: string;
-  try {
-    tsc = require.resolve('typescript/bin/tsc', { paths: [context.root] });
-  } catch {
-    console.error(
-      '`dts` needs the `typescript` package. Install it with bun add -d typescript.',
-    );
-    return false;
-  }
-  const project =
-    context.projectsConfigurations?.projects[context.projectName ?? ''];
-  const tsConfig =
-    options.tsConfig ?? join(project?.root ?? '.', 'tsconfig.json');
-  const rootDir = join(project?.root ?? '.', 'src');
-  const { success } = await runProcess(
-    'node',
-    [
-      tsc,
-      '-p',
-      abs(context.root, tsConfig),
-      '--declaration',
-      '--emitDeclarationOnly',
-      '--noEmit',
-      'false',
-      '--rootDir',
-      abs(context.root, rootDir),
-      '--outDir',
-      outDir,
-    ],
-    { cwd: context.root, env: options.env },
-  );
-  return success;
+/** `bun build` flags for a `compile` object. */
+function compileFlags(compile: CompileOptions | undefined): string[] {
+  if (!compile) return [];
+  const flags: string[] = [];
+  if (compile.aot) flags.push('--aot');
+  if (compile.trim) flags.push('--trim');
+  for (const asset of compile.assets ?? []) flags.push(`--asset=${asset}`);
+  if (compile.autoloadDotenv !== undefined)
+    flags.push(`--${compile.autoloadDotenv ? '' : 'no-'}compile-autoload-dotenv`);
+  if (compile.autoloadBunfig !== undefined)
+    flags.push(`--${compile.autoloadBunfig ? '' : 'no-'}compile-autoload-bunfig`);
+  return flags;
+}
+
+/** `bun build` flags for `dts`. */
+function dtsFlags(options: BuildExecutorOptions, cwd: string): string[] {
+  return [
+    '--dts',
+    ...(options.tsConfig
+      ? [`--tsconfig-override=${abs(cwd, options.tsConfig)}`]
+      : []),
+  ];
 }
 
 function writePackageJson(

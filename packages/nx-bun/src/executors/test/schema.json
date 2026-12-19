@@ -43,6 +43,54 @@
     "concurrent": { "type": "boolean", "default": false },
     "randomize": { "type": "boolean", "default": false },
     "only": { "type": "boolean", "default": false },
+    "parallel": {
+      "oneOf": [{ "type": "boolean" }, { "type": "number" }],
+      "description": "Run test files in N worker processes (`--parallel`); true = one per CPU core. Implies isolate."
+    },
+    "isolate": {
+      "oneOf": [
+        { "type": "boolean" },
+        { "type": "string", "enum": ["modules"] }
+      ],
+      "description": "Run each file in a fresh global object (`--isolate`); \"modules\" keeps the global and only loads modules afresh (faster)."
+    },
+    "shard": {
+      "type": "string",
+      "description": "Run a part of the test files, e.g. \"1/3\" (`--shard`)."
+    },
+    "timings": {
+      "type": "array",
+      "description": "JSON files of per-file durations that balance `shard` and `parallel` (`--timings`).",
+      "items": { "type": "string" }
+    },
+    "updateTimings": {
+      "type": "boolean",
+      "description": "Write the measured durations to the first `timings` file (`--update-timings`).",
+      "default": false
+    },
+    "environment": {
+      "type": "string",
+      "enum": ["node", "jsdom", "happy-dom"],
+      "description": "DOM for the test files (`--environment`). jsdom and happy-dom must be installed."
+    },
+    "changed": {
+      "oneOf": [{ "type": "boolean" }, { "type": "string" }],
+      "description": "Only run test files affected by git changes (`--changed`); a string compares against that commit or branch."
+    },
+    "filesFrom": {
+      "type": "string",
+      "description": "Read test file paths from this file, one per line (`--files-from`)."
+    },
+    "check": {
+      "type": "boolean",
+      "description": "Type check before running the tests (`--check`).",
+      "default": false
+    },
+    "reporterJunitSuites": {
+      "type": "string",
+      "enum": ["nested", "flat"],
+      "description": "How `reporter: junit` writes describe blocks (`--reporter-junit-suites`)."
+    },
     "env": {
       "type": "object",
       "additionalProperties": { "type": "string" }

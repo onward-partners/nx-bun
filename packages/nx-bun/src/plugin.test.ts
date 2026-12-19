@@ -187,19 +187,13 @@ describe('createNodesV2', () => {
         expect(p.targets[t].cache).toBe(false);
     });
 
-    test('dts builds also depend on the typescript version', async () => {
+    test('dts builds do not depend on typescript: bun writes the declarations', async () => {
       write('libs/pub/bunfig.toml');
       write('libs/pub/package.json', JSON.stringify({ name: 'pub' }));
       write('libs/pub/tsconfig.json', '{}');
       write('libs/pub/src/index.ts');
       const { 'libs/pub': p } = await infer(['libs/pub/bunfig.toml']);
-      expect(p.targets['build'].inputs).toContainEqual({
-        externalDependencies: ['typescript'],
-      });
-    });
-
-    test('plain builds do not depend on typescript', async () => {
-      const p = await privateApp();
+      expect(p.targets['build'].options.dts).toBe(true);
       expect(JSON.stringify(p.targets['build'].inputs)).not.toContain(
         'typescript',
       );

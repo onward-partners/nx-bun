@@ -73,7 +73,7 @@ export default async function pruneLockfileExecutor(
 
   if (!existsSync(join(outDir, 'bun.lock'))) {
     console.error(
-      `bun did not write ${join(outDir, 'bun.lock')}. Is the installed Bun older than 1.4?`,
+      `bun did not write ${join(outDir, 'bun.lock')}. Is the installed Bun older than 1.5?`,
     );
     return { success: false };
   }

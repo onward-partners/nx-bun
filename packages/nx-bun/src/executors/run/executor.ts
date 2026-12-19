@@ -23,6 +23,8 @@ export interface RunExecutorOptions {
   cwd?: string;
   watch?: boolean;
   hot?: boolean;
+  /** Type check before running the source (`bun run --check`). Only with `main`. */
+  check?: boolean;
   env?: Record<string, string>;
   args?: string[];
   bunArgs?: string[];
@@ -75,7 +77,9 @@ export default async function runExecutor(
     const args: string[] = [];
     if (options.hot) args.push('--hot');
     else if (options.watch) args.push('--watch');
-    args.push(...(options.bunArgs ?? []), 'run', options.main, ...scriptArgs);
+    args.push(...(options.bunArgs ?? []), 'run');
+    if (options.check) args.push('--check');
+    args.push(options.main, ...scriptArgs);
     const { success } = await runBun(args, { cwd, env: options.env });
     return { success };
   }

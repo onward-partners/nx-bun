@@ -245,4 +245,65 @@ describe('build executor', () => {
       ).rejects.toThrow('Refusing to clean');
     }
   });
+
+  test('development keeps NODE_ENV out of production (bun build and Bun.build())', async () => {
+    write('src/main.ts', 'console.log(process.env.NODE_ENV);\n');
+    const prod = await buildExecutor(
+      { entryPoints: ['src/main.ts'], outputPath: 'prod', target: 'bun' },
+      ctx(),
+    );
+    expect(prod.success).toBe(true);
+    expect(readFileSync(join(ws, 'prod/main.js'), 'utf8')).toContain('"production"');
+    for (const [outputPath, banner] of [['cli', undefined], ['api', '/*b*/']]) {
+      const dev = await buildExecutor(
+        {
+          entryPoints: ['src/main.ts'],
+          outputPath,
+          target: 'bun',
+          development: true,
+          banner,
+        },
+        ctx(),
+      );
+      expect(dev.success).toBe(true);
+      expect(readFileSync(join(ws, outputPath, 'main.js'), 'utf8')).not.toContain(
+        '"production"',
+      );
+    }
+  });
+
+  test('dts writes declarations with bun build --dts, also for an outfile', async () => {
+    write(
+      'tsconfig.json',
+      JSON.stringify({ compilerOptions: { strict: true, types: [] } }),
+    );
+    write('src/index.ts', "export * from './lib/add';\n");
+    write('src/lib/add.ts', 'export const add = (a: number, b: number): number => a + b;\n');
+    const dir = await buildExecutor(
+      { entryPoints: ['src/index.ts'], outputPath: 'dist', dts: true },
+      ctx(),
+    );
+    expect(dir.success).toBe(true);
+    expect(existsSync(join(ws, 'dist/index.d.ts'))).toBe(true);
+    expect(readFileSync(join(ws, 'dist/lib/add.d.ts'), 'utf8')).toContain('number');
+
+    const file = await buildExecutor(
+      { entryPoints: ['src/index.ts'], outfile: 'out/lib.js', dts: true },
+      ctx(),
+    );
+    expect(file.success).toBe(true);
+    expect(existsSync(join(ws, 'out/lib.js'))).toBe(true);
+    // The declaration is named after the output file.
+    expect(existsSync(join(ws, 'out/lib.d.ts'))).toBe(true);
+  });
+
+  test('dts fails the build on a type error', async () => {
+    write('tsconfig.json', JSON.stringify({ compilerOptions: { types: [] } }));
+    write('src/index.ts', 'export const x: number = "nope";\n');
+    const result = await buildExecutor(
+      { entryPoints: ['src/index.ts'], outputPath: 'dist', dts: true },
+      ctx(),
+    );
+    expect(result.success).toBe(false);
+  });
 });

@@ -42,6 +42,21 @@
       "description": "Run the type checker even if the project has a `check` script.",
       "default": false
     },
+    "incremental": {
+      "type": "boolean",
+      "description": "Save the results (tsconfig.bun-check.tsbuildinfo) and next time check only what a change affects (`--incremental`).",
+      "default": false
+    },
+    "force": {
+      "type": "boolean",
+      "description": "Check every file, whatever an incremental check saved (`--force`).",
+      "default": false
+    },
+    "noFollowImports": {
+      "type": "boolean",
+      "description": "Report only the errors of the named `files`, not of the files they import (`--no-follow-imports`).",
+      "default": false
+    },
     "env": {
       "type": "object",
       "additionalProperties": { "type": "string" }

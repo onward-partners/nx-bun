@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   applyArgs,
   compileRename,
+  toApiConfig,
   isEsmOnlyManifest,
   parseBuildArgs,
   resolveBundles,
@@ -62,6 +63,97 @@ describe('parseBuildArgs', () => {
       target: 'node',
       define: ['A=1', 'B=2'],
       outputPath: 'out',
+    });
+  });
+});
+
+describe('Bun 1.5 build flags', () => {
+  test('development, bytecode and production are typed options', () => {
+    expect(parseBuildArgs(['--development', '--bytecode']).options).toEqual({
+      development: true,
+      bytecode: true,
+    });
+    expect(parseBuildArgs(['--production']).options).toEqual({
+      development: false,
+      minify: true,
+    });
+  });
+
+  test('--aot, --trim and --asset add to the typed compile settings', () => {
+    const parsed = parseBuildArgs(['--compile', '--aot', '--asset', 'a.txt']);
+    expect(parsed.options.compile).toEqual({ aot: true, assets: ['a.txt'] });
+    const merged = applyArgs(
+      { compile: { trim: true, assets: ['b.txt'] } },
+      parsed,
+    );
+    expect(merged.compile).toEqual({
+      trim: true,
+      aot: true,
+      assets: ['b.txt', 'a.txt'],
+    });
+    expect(applyArgs({}, parseBuildArgs(['--compile'])).compile).toBe(true);
+  });
+
+  test('other new flags become Bun.build() settings', () => {
+    const { extra } = parseBuildArgs([
+      '--keep-names',
+      '--allow-overwrite',
+      '--check',
+      '--drop-labels=DEV,TEST',
+      '--legal-comments',
+      'eof',
+      '--line-limit=120',
+      '--tsconfig-raw={}',
+    ]);
+    expect(extra).toEqual({
+      minify: {
+        whitespace: false,
+        syntax: false,
+        identifiers: false,
+        keepNames: true,
+      },
+      allowOverwrite: true,
+      check: true,
+      dropLabels: ['DEV', 'TEST'],
+      legalComments: 'eof',
+      lineLimit: 120,
+      tsconfigRaw: '{}',
+    });
+  });
+
+  test('--keep-names keeps a typed minify: true', () => {
+    const parsed = parseBuildArgs(['--keep-names']);
+    const { config } = toApiConfig(
+      { entryPoints: ['a.ts'], outputPath: 'dist', minify: true },
+      parsed,
+      [],
+      '/ws',
+    );
+    expect(config.minify).toEqual({
+      whitespace: true,
+      syntax: true,
+      identifiers: true,
+      keepNames: true,
+    });
+  });
+
+  test('compile settings reach Bun.build() with absolute asset paths', () => {
+    const { config } = toApiConfig(
+      {
+        entryPoints: ['a.ts'],
+        outfile: 'dist/app',
+        development: true,
+        compile: { aot: true, assets: ['public'], autoloadDotenv: true },
+      },
+      parseBuildArgs([]),
+      [],
+      '/ws',
+    );
+    expect(config.development).toBe(true);
+    expect(config.compile).toEqual({
+      aot: true,
+      assets: ['/ws/public'],
+      autoloadDotenv: true,
     });
   });
 });

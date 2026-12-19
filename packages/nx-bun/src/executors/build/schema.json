@@ -62,9 +62,52 @@
       "default": false
     },
     "compile": {
-      "type": "boolean",
-      "description": "Compile into a standalone executable (`--compile`).",
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "aot": {
+              "type": "boolean",
+              "description": "Compile to machine code ahead of time (`--aot`, experimental). Type errors fail the build; only builds for the current platform."
+            },
+            "trim": {
+              "type": "boolean",
+              "description": "Remove the Bun and Node.js APIs the code never calls (`--trim`, experimental). Much smaller with `aot`."
+            },
+            "assets": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Files or folders embedded into the executable (`--asset`), reachable via node:fs / Bun.file() relative to import.meta.dir."
+            },
+            "autoloadDotenv": {
+              "type": "boolean",
+              "description": "Whether the executable loads .env files. Bun's default: true, false with `aot`."
+            },
+            "autoloadBunfig": {
+              "type": "boolean",
+              "description": "Whether the executable loads bunfig.toml. Bun's default: true, false with `aot` or `trim`."
+            }
+          },
+          "additionalProperties": false
+        }
+      ],
+      "description": "Compile into a standalone executable (`--compile`): true, or an object with compile settings.",
       "default": false
+    },
+    "development": {
+      "type": "boolean",
+      "default": false,
+      "description": "Build for development (`--development`). Bun 1.5 builds for production by default, which inlines process.env.NODE_ENV as \"production\"."
+    },
+    "bytecode": {
+      "type": "boolean",
+      "default": false,
+      "description": "Add a bytecode cache for faster startup (`--bytecode`). Defaults the format to cjs."
     },
     "packages": {
       "type": "string",
@@ -147,11 +190,11 @@
     "dts": {
       "type": "boolean",
       "default": false,
-      "description": "Emit .d.ts files with tsc next to the output."
+      "description": "Emit .d.ts files next to the output with `bun build --dts` (also writes an .aot.ts per entry). Type checks first: a type error fails the build."
     },
     "tsConfig": {
       "type": "string",
-      "description": "tsconfig for `dts`. Defaults to <projectRoot>/tsconfig.json."
+      "description": "tsconfig for `dts` (`--tsconfig-override`). Defaults to the nearest tsconfig.json of each file."
     },
     "assets": {
       "type": "array",
@@ -168,7 +211,7 @@
     },
     "args": {
       "type": "array",
-      "description": "Additional raw flags for bun build. With plugins, bundles, naming, banner, rename, rewriteDirname or a computed external they are translated to Bun.build() settings; flags without an equivalent are an error.",
+      "description": "Additional raw flags for bun build. With plugins, bundles, naming, banner, rename, rewriteDirname, a computed external or dts with outfile they are translated to Bun.build() settings; flags without an equivalent are an error.",
       "items": {
         "type": "string"
       }
@@ -258,9 +301,52 @@
             "default": false
           },
           "compile": {
-            "type": "boolean",
-            "description": "Compile into a standalone executable (`--compile`).",
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "aot": {
+                    "type": "boolean",
+                    "description": "Compile to machine code ahead of time (`--aot`, experimental). Type errors fail the build; only builds for the current platform."
+                  },
+                  "trim": {
+                    "type": "boolean",
+                    "description": "Remove the Bun and Node.js APIs the code never calls (`--trim`, experimental). Much smaller with `aot`."
+                  },
+                  "assets": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Files or folders embedded into the executable (`--asset`), reachable via node:fs / Bun.file() relative to import.meta.dir."
+                  },
+                  "autoloadDotenv": {
+                    "type": "boolean",
+                    "description": "Whether the executable loads .env files. Bun's default: true, false with `aot`."
+                  },
+                  "autoloadBunfig": {
+                    "type": "boolean",
+                    "description": "Whether the executable loads bunfig.toml. Bun's default: true, false with `aot` or `trim`."
+                  }
+                },
+                "additionalProperties": false
+              }
+            ],
+            "description": "Compile into a standalone executable (`--compile`): true, or an object with compile settings.",
             "default": false
+          },
+          "development": {
+            "type": "boolean",
+            "default": false,
+            "description": "Build for development (`--development`). Bun 1.5 builds for production by default, which inlines process.env.NODE_ENV as \"production\"."
+          },
+          "bytecode": {
+            "type": "boolean",
+            "default": false,
+            "description": "Add a bytecode cache for faster startup (`--bytecode`). Defaults the format to cjs."
           },
           "packages": {
             "type": "string",

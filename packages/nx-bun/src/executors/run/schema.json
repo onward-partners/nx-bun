@@ -44,6 +44,11 @@
       "description": "Hot reload without restarting (`bun --hot`). Takes precedence over `watch`.",
       "default": false
     },
+    "check": {
+      "type": "boolean",
+      "description": "Type check the source before running it (`bun run --check`); stops on a type error. Only with `main`.",
+      "default": false
+    },
     "env": {
       "type": "object",
       "description": "Extra environment variables.",

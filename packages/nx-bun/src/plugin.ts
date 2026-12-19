@@ -128,6 +128,8 @@ export const createNodesV2: CreateNodesV2<BunPluginOptions> = [
             executor: `${PLUGIN}:check`,
             cache: true,
             inputs: ['default', '^default', BUN_VERSION],
+            // Written when `incremental` is set (option or tsconfig.json).
+            outputs: ['{projectRoot}/tsconfig.bun-check.tsbuildinfo'],
             options: {},
             metadata: meta('Type check with bun check'),
           };
@@ -145,7 +147,7 @@ export const createNodesV2: CreateNodesV2<BunPluginOptions> = [
             buildOptions.generatePackageJson = true;
             buildOptions.dts = existsSync(abs('tsconfig.json'));
           }
-          // Bun and NODE_ENV change the bundle; tsc changes the declarations.
+          // Bun and NODE_ENV change the bundle (Bun also writes the declarations).
           // No dependsOn: bun bundles workspace libraries from source.
           const buildInputs: TargetConfiguration['inputs'] = [
             'default',
@@ -153,8 +155,6 @@ export const createNodesV2: CreateNodesV2<BunPluginOptions> = [
             BUN_VERSION,
             NODE_ENV,
           ];
-          if (buildOptions.dts)
-            buildInputs.push({ externalDependencies: ['typescript'] });
           if (names.build) {
             targets[names.build] = {
               executor: `${PLUGIN}:build`,

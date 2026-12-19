@@ -4,13 +4,13 @@
 
 [![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%E2%89%A524-339933.svg?style=flat-square)](<>)
-[![Bun](https://img.shields.io/badge/bun-%E2%89%A51.4-f9a03c.svg?style=flat-square)](<>)
+[![Bun](https://img.shields.io/badge/bun-%E2%89%A51.5-f9a03c.svg?style=flat-square)](<>)
 
 </div>
 
 Nx plugin that treats [Bun](https://bun.sh) as a first-class toolchain for JS/TS apps and libraries: generators, inferred targets, and executors for `bun run`, `bun build`, `bun test`, `bun fmt` and `bun lint`, plus a Bun-aware `prune-lockfile`.
 
-- Requires **Nx 24.x**, **Node 24+** and **Bun 1.4+**.
+- Requires **Nx 24.x**, **Node 24+** and **Bun 1.5+**.
 - Nx itself keeps running on Node; the plugin runs your projects with Bun.
 - Tested on Windows and Linux. macOS is covered by the CI matrix.
 
@@ -79,13 +79,16 @@ Plugin options:
 
 ## Executors
 
-- **`run`** – `main` runs TypeScript/JavaScript source directly; `buildTarget` runs the compiled output of a build target (`runtime: bun | node`; `--compile` binaries start directly). Also `watch`, `hot`, `args`, `env`.
-- **`build`** – `entryPoints`, `outputPath` / `outfile` (`outfile` wins), `target`, `format`, `minify`, `sourcemap`, `splitting`, `compile`, `packages`, `external`, `externalPatterns`, `define`, `naming`, `banner`, `rename`, `rewriteDirname`, `bundles`, `dts`, `generatePackageJson`, `assets`, `clean` (empty the output first) and `plugins` (see below).
-- **`test`** – `testFiles`, `timeout`, `bail`, `coverage`, `coverageReporter`, `updateSnapshots`, `watch`, `testNamePattern`, `reporter`, `passWithNoTests`, `concurrent`, `randomize`, `only`.
+- **`run`** – `main` runs TypeScript/JavaScript source directly; `buildTarget` runs the compiled output of a build target (`runtime: bun | node`; `--compile` binaries start directly). Also `watch`, `hot`, `check` (type check the source first, `bun run --check`), `args`, `env`.
+- **`build`** – `entryPoints`, `outputPath` / `outfile` (`outfile` wins), `target`, `format`, `minify`, `sourcemap`, `splitting`, `compile`, `packages`, `external`, `externalPatterns`, `define`, `naming`, `banner`, `rename`, `rewriteDirname`, `bundles`, `development`, `bytecode`, `dts`, `tsConfig`, `generatePackageJson`, `assets`, `clean` (empty the output first) and `plugins` (see below).
+  - Bun 1.5 builds for **production** by default, even for server targets: `process.env.NODE_ENV` is inlined as `"production"`. Set `development: true` (`--development`) for a development build.
+  - `dts` writes `.d.ts` files with `bun build --dts` (no `typescript` package needed). It type checks first, so a type error fails the build, and it also writes an `.aot.ts` per entry. With `outfile`, the declaration is named after it (`lib.js` → `lib.d.ts`). `tsConfig` overrides the tsconfig it uses.
+  - `compile` is `true` or an object: `aot` (machine code ahead of time, experimental), `trim` (drop unused Bun/Node APIs, experimental), `assets` (files embedded into the executable), `autoloadDotenv`, `autoloadBunfig`. With `aot` or `trim` the executable no longer reads `.env` / `bunfig.toml` unless you turn that back on.
+- **`test`** – `testFiles`, `timeout`, `bail`, `coverage`, `coverageReporter`, `updateSnapshots`, `watch`, `testNamePattern`, `reporter`, `passWithNoTests`, `concurrent`, `randomize`, `only`, `parallel`, `isolate`, `shard`, `timings`, `updateTimings`, `environment` (`jsdom` / `happy-dom`), `changed`, `filesFrom`, `check`, `reporterJunitSuites`.
 - **`fmt`** – `files`, `check`, `printWidth`, `useTabs`, `noSemi`, `singleQuote`, `changed`.
-- **`check`** – `files`, `project`, `build`, `pretty`, `all`, `threads`, `timing`.
+- **`check`** – `files`, `project`, `build`, `pretty`, `all`, `threads`, `timing`, `noScript`, `incremental`, `force`, `noFollowImports`. The inferred `check` target caches `tsconfig.bun-check.tsbuildinfo`.
 - **`lint`** – `files`, `fix`, `staged`, `changed`, `rules`, `typeAware`, `quiet`, `maxWarnings`.
-- **`release-publish`** – `bun publish` for `nx release`. `@nx/js:release-publish` passes `--json`, which Bun rejects, so the inferred `nx-release-publish` target uses this executor. Options: `packageRoot`, `registry`, `tag`, `access`, `otp`, `dryRun`, `tolerateRepublish` (default `true`). Bun asks for credentials even with `dryRun`.
+- **`release-publish`** – `bun publish` for `nx release`. `@nx/js:release-publish` passes `--json`, which Bun rejects, so the inferred `nx-release-publish` target uses this executor. Options: `packageRoot`, `registry`, `tag`, `access`, `otp`, `dryRun`, `tolerateRepublish` (default `true`). Bun asks for credentials even with `dryRun`. Bun 1.5 refuses to publish a prerelease without a dist-tag, so without `tag` a prerelease gets one from its version (`1.2.0-beta.1` → `beta`, otherwise `next`). `--provenance` in `args`, which Bun rejects, is dropped with a warning.
 - **`prune-lockfile`** – Bun replacement for `@nx/js:prune-lockfile`, which does not support Bun. Pins dependencies to the versions Nx read from the workspace `bun.lock`, then runs `bun install --lockfile-only`. Useful for Docker builds.
 
 ### Bun plugins
@@ -99,7 +102,7 @@ Plugin options:
 }
 ```
 
-Raw `args` work together with `plugins`: they are translated to `Bun.build()` settings (`--minify*`, `--sourcemap`, `--splitting`, `--target`, `--format`, `--packages`, `--outdir`, `--outfile`, `--root`, `--public-path`, `--entry-naming`, `--chunk-naming`, `--asset-naming`, `--banner`, `--footer`, `--env`, `--external`, `--define`, `--loader`, `--conditions`, `--drop`, `--compile`) and win over the typed options. Any other flag is an error, not silently ignored.
+Raw `args` work together with `plugins`: they are translated to `Bun.build()` settings (`--minify*`, `--sourcemap`, `--splitting`, `--target`, `--format`, `--packages`, `--outdir`, `--outfile`, `--root`, `--public-path`, `--entry-naming`, `--chunk-naming`, `--asset-naming`, `--banner`, `--footer`, `--env`, `--external`, `--define`, `--loader`, `--conditions`, `--drop`, `--compile`, `--development`, `--production`, `--bytecode`, `--aot`, `--trim`, `--asset`, `--keep-names`, `--allow-overwrite`, `--check`, `--dts`, `--input-sourcemaps`, `--preserve-symlinks`, `--react-fast-refresh`, `--drop-labels`, `--tsconfig-raw`, `--legal-comments`, `--line-limit`, `--abs-paths`) and win over the typed options. Any other flag is an error, not silently ignored.
 
 ### Several bundles, naming, banner
 
@@ -133,7 +136,7 @@ Raw `args` work together with `plugins`: they are translated to `Bun.build()` se
 - **`external`** – a list, or `{ "fromPackageJson": true, "exclude": "esm-only" }`: every dependency of the workspace root `package.json` (or the file named by `fromPackageJson`) stays external, except those in `exclude` (names, `*` globs, and `"esm-only"` for packages whose `exports` offer the main entry to `import` only, i.e. where `require.resolve` fails; `type: module` alone does not count). Uninstalled packages stay external.
 - **`externalPatterns`** – extra external specifiers, verbatim, e.g. `["foo/*"]`.
 
-`naming`, `banner`, `rename`, `rewriteDirname`, `bundles` and a computed `external` run the build through `Bun.build()`. `dts`, `generatePackageJson` and `assets` use the target's own `outputPath`/`outfile`, or the first bundle's if only bundles set one; `run` and `prune-lockfile` also look at the first bundle.
+`naming`, `banner`, `rename`, `rewriteDirname`, `bundles`, a computed `external` and `dts` with an `outfile` run the build through `Bun.build()`. `dts`, `generatePackageJson` and `assets` use the target's own `outputPath`/`outfile`, or the first bundle's if only bundles set one; `run` and `prune-lockfile` also look at the first bundle.
 
 ### Caching script targets
 

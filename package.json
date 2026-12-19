@@ -16,7 +16,7 @@
     "prepublish:check": "bun run typecheck && bun run test && bun run e2e"
   },
   "engines": {
-    "bun": ">=1.4.0",
+    "bun": ">=1.5.0",
     "node": ">=24"
   }
 }
