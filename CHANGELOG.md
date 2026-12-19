@@ -4,6 +4,8 @@ All notable changes to `@onward-partners/nx-bun` are documented here.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-19
+
 ### Changed
 
 - Requires Bun 1.5. Generators add `@types/bun@^1.5.0`.
