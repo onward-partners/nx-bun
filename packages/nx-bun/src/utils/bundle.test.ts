@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { join } from 'node:path';
 import {
   applyArgs,
   compileRename,
@@ -152,7 +153,7 @@ describe('Bun 1.5 build flags', () => {
     expect(config.development).toBe(true);
     expect(config.compile).toEqual({
       aot: true,
-      assets: ['/ws/public'],
+      assets: [join('/ws', 'public')],
       autoloadDotenv: true,
     });
   });
